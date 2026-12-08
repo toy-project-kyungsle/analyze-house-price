@@ -1,0 +1,38 @@
+/** 'YYYYMM' */
+export type YM = string;
+
+/** 월별 [거래금액 합계(만원), 건수] */
+export type Series = Record<YM, [sum: number, count: number]>;
+
+/** 단지의 평형(전용면적) 하나 */
+export interface AptType {
+  /** 전용면적 ㎡ */
+  area: number;
+  /** 건축물대장 공급면적 ㎡. 대장을 못 찾으면 null */
+  supply: number | null;
+  /** 매매 */
+  S: Series;
+  /** 전세(월세 0인 전월세 거래) */
+  J: Series;
+}
+
+export interface ComplexSummary {
+  key: string;
+  name: string;
+  sido: string;
+  sigungu: string;
+  dong: string;
+  year: number | null;
+  areas: number[];
+}
+
+export interface Complex extends Omit<ComplexSummary, 'areas'> {
+  types: AptType[];
+}
+
+export interface DataIndex {
+  /** 'YYYY-MM-DD' */
+  updatedAt: string;
+  sample?: boolean;
+  complexes: ComplexSummary[];
+}
