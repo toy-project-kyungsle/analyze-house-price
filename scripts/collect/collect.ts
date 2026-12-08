@@ -3,18 +3,15 @@
 //   npm run collect -- --regions seoul
 //   npm run collect -- --regions 11230 --from 202401 --dry-run
 //
-// 순서(매매·전월세는 한도가 따로라 각자 동시에 진행)
-//   1. 최근 3개월 다시 받기: 신고 기한(30일)과 해제 신고 때문에 최근 달은 계속 바뀐다
-//   2. 3~12개월 전 달 중 30일 넘게 안 본 달 다시 받기: 늦은 해제 반영
-//   3. 아직 안 받은 달 채우기: 시군구 하나씩 끝까지 채워서 화면에 바로 쓸 수 있게 한다
-//   4. 공급면적 찾기: 거래 많은 단지부터
+// 매매·전월세는 한도가 따로라 각자 동시에 진행한다. 받을 달의 순서는 plan.ts에 있고,
+// 그다음 공급면적을 거래 많은 단지부터 찾는다.
 //
 // 중간에 멈춰도(한도 초과, Ctrl+C) 받은 데까지는 저장되고 다음 실행에서 이어 받는다.
 
 import { join } from 'node:path';
-import { diffMonths, monthRange } from '../../src/lib/month';
 import { Budget, Client, KeyRejected, kstDate, pool, QuotaExceeded, type ApiName } from './client';
 import { loadKey, parseArgs, ROOT } from './cli';
+import { plan, type Task } from './plan';
 import { resolveRegions } from './regions';
 import { DataDir, type Kind, type RegionStore } from './store';
 import { lookupSupply } from './supply';
@@ -22,31 +19,6 @@ import { applyMonth, fetchMonth } from './transactions';
 
 const kstYm = () => kstDate().replace(/-/g, '').slice(0, 6);
 const daysSince = (iso: string) => (Date.now() - Date.parse(iso)) / 86_400_000;
-
-interface Task {
-  kind: Kind;
-  region: string;
-  ym: string;
-  why: 'recent' | 'recheck' | 'backfill';
-}
-
-/** 받을 달 목록을 우선순위대로 만든다 */
-function plan(stores: RegionStore[], kind: Kind, from: string, now: string): Task[] {
-  const recent: Task[] = [];
-  const recheck: Task[] = [];
-  const backfill: Task[] = [];
-  for (const s of stores) {
-    // 시군구 하나씩, 그 안에서는 최근 달부터 채운다
-    for (const ym of monthRange(from, now).reverse()) {
-      const at = s.fetched[kind][ym];
-      const age = diffMonths(now, ym);
-      if (!at) backfill.push({ kind, region: s.code, ym, why: 'backfill' });
-      else if (age < 3 && daysSince(at) > 0.8) recent.push({ kind, region: s.code, ym, why: 'recent' });
-      else if (age < 12 && daysSince(at) > 30) recheck.push({ kind, region: s.code, ym, why: 'recheck' });
-    }
-  }
-  return [...recent, ...recheck, ...backfill];
-}
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
@@ -67,7 +39,7 @@ async function main() {
   for (const k of ['S', 'J'] as const) {
     const api: ApiName = k === 'S' ? 'trade' : 'rent';
     console.log(
-      `  ${k === 'S' ? '매매' : '전세'}: 최근 ${count(tasks[k], 'recent')} · 재확인 ${count(tasks[k], 'recheck')} · 새로 ${count(tasks[k], 'backfill')}달 (남은 예산 ${budget.left(api)})`,
+      `  ${k === 'S' ? '매매' : '전세'}: 최근 ${count(tasks[k], 'recent')} · 새 규칙 ${count(tasks[k], 'rule')} · 재확인 ${count(tasks[k], 'recheck')} · 새로 ${count(tasks[k], 'backfill')}달 (남은 예산 ${budget.left(api)})`,
     );
   }
   if (args['dry-run']) return;

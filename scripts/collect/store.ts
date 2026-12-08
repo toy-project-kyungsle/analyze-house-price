@@ -34,6 +34,8 @@ export interface RegionStore {
   months: Record<Kind, Record<string, MonthAgg>>;
   /** 달별로 마지막으로 받은 시각(ISO) */
   fetched: Record<Kind, Record<string, string>>;
+  /** 달별로 어떤 거르기 규칙(RULE)으로 받았는지. 없으면 1 */
+  rule?: Record<Kind, Record<string, number>>;
 }
 
 export interface SupplyEntry {
@@ -62,7 +64,7 @@ export class DataDir {
   loadRegion(code: string): RegionStore {
     const file = join(this.root, 'regions', `${code}.json`);
     if (existsSync(file)) return JSON.parse(readFileSync(file, 'utf8'));
-    return { code, complexes: {}, months: { S: {}, J: {} }, fetched: { S: {}, J: {} } };
+    return { code, complexes: {}, months: { S: {}, J: {} }, fetched: { S: {}, J: {} }, rule: { S: {}, J: {} } };
   }
 
   saveRegion(store: RegionStore) {

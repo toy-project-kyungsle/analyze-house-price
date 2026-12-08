@@ -6,6 +6,14 @@ import { parseItems, tagValue, type XmlItem } from './xml';
 
 const PAGE = 1000; // 실거래가 API는 한 번에 1000건까지 준다
 
+/**
+ * 거르기 규칙 버전. 규칙을 바꾸면 올린다. 이전 규칙으로 받은 달은 수집기가 다시 받는다.
+ *   1: 해제 거래 제외, 전세는 월세 0인 거래
+ *   2: + 직거래 제외(같은 단지·평형·달 중개거래 대비 중앙값 88%, 43%가 85% 미만),
+ *        전세 갱신계약 제외(신규 대비 중앙값 95%). 2021.06 전월세신고제 전에는 구분이 비어 있어 빈값은 둔다.
+ */
+export const RULE = 2;
+
 export async function fetchMonth(client: Client, kind: Kind, lawd: string, ym: string): Promise<XmlItem[]> {
   const api = kind === 'S' ? 'trade' : 'rent';
   const out: XmlItem[] = [];
@@ -63,9 +71,11 @@ export function applyMonth(store: RegionStore, kind: Kind, ym: string, items: Xm
     let amount: number;
     if (kind === 'S') {
       if (it.cdealType) continue; // 해제된 거래
+      if (it.dealingGbn === '직거래') continue;
       amount = num(it.dealAmount);
     } else {
       if (num(it.monthlyRent) !== 0) continue; // 월세가 섞여 있다. 전세만 쓴다.
+      if (it.contractType === '갱신') continue;
       amount = num(it.deposit);
     }
     if (!(amount > 0)) continue;
@@ -82,4 +92,5 @@ export function applyMonth(store: RegionStore, kind: Kind, ym: string, items: Xm
   }
   store.months[kind][ym] = agg;
   store.fetched[kind][ym] = new Date().toISOString();
+  ((store.rule ??= { S: {}, J: {} })[kind] ??= {})[ym] = RULE;
 }

@@ -125,3 +125,38 @@ test('단지 이름은 더 최근 거래일 때만 바꾼다', () => {
   applyMonth(s, 'J', '202610', [{ ...t('전세쪽이름'), deposit: '50,000', monthlyRent: '0' }]);
   expect(s.complexes['11230-9'].name).toBe('새이름'); // 같은 달이면 매매를 믿는다
 });
+
+describe('거르기 규칙 2', () => {
+  const empty = (): RegionStore => ({ code: '11230', complexes: {}, months: { S: {}, J: {} }, fetched: { S: {}, J: {} } });
+  const base = { aptSeq: '11230-1', aptNm: '테스트', umdNm: '답십리동', excluUseAr: '59.96' };
+
+  test('매매 직거래는 뺀다', () => {
+    const s = empty();
+    applyMonth(s, 'S', '202404', [
+      { ...base, dealAmount: '60,000', dealingGbn: '중개거래' },
+      { ...base, dealAmount: '30,000', dealingGbn: '직거래' },
+    ]);
+    expect(s.months.S['202404']['11230-1']['59.96']).toEqual([60000, 1]);
+  });
+
+  test('전세 갱신계약은 빼고, 구분이 없는 계약(2021.06 전)은 둔다', () => {
+    const s = empty();
+    const rent = (deposit: string, contractType: string) => ({ ...base, deposit, monthlyRent: '0', contractType });
+    applyMonth(s, 'J', '202404', [rent('40,000', '신규'), rent('36,000', '갱신'), rent('41,000', '')]);
+    expect(s.months.J['202404']['11230-1']['59.96']).toEqual([81000, 2]);
+  });
+
+  test('예전 규칙으로 받은 달은 다시 받는다(최근 달 다음 순서)', async () => {
+    const { plan } = await import('./plan');
+    const old = new Date('2026-12-01').toISOString();
+    const s: RegionStore = {
+      code: '11230', complexes: {}, months: { S: {}, J: {} },
+      fetched: { S: { '202611': old, '202612': old, '202401': old }, J: {} },
+      rule: { S: { '202401': 1 }, J: {} },
+    };
+    const tasks = plan([s], 'S', '202401', '202612', Date.parse('2026-12-09'));
+    expect(tasks.filter((t) => t.why !== 'backfill').map((t) => `${t.why}:${t.ym}`)).toEqual([
+      'recent:202612', 'recent:202611', 'rule:202401',
+    ]);
+  });
+});
