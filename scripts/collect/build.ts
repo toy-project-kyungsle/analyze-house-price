@@ -79,25 +79,62 @@ export function mergeTypes(types: AptType[]): AptType[] {
 }
 
 /**
- * 한 단지가 갈라질 때 붙는 괄호 꼬리표: 고층/저층, 동(101동·A동·가동), 지번(894-0).
+ * 한 단지가 갈라질 때 붙는 괄호 꼬리표: 고층/저층(지번이 붙기도 한다), 동(101동·A동·가동·51~56동), 지번(894-0).
  * (동아)·(4단지)·(2차)처럼 건설사·단지·차수를 가리키는 괄호는 실제로 다른 단지라 꼬리표로 보지 않는다.
  */
-const SPLIT_TAG = /^(고층|저층|[가-힣A-Za-z]?\d*동|\d+(-\d+)*)$/;
-
-/** 갈라짐 꼬리표만 뗀 이름. '상계주공2(고층)' → '상계주공2', '강촌마을(동아)'는 그대로 */
-export const stripSplitTags = (name: string) =>
-  name.replace(/\s*\(([^)]*)\)/g, (all, inner: string) => (SPLIT_TAG.test(inner.trim()) ? '' : all)).trim();
-
-const baseName = (name: string) => stripSplitTags(name).replace(/\s+/g, '');
+const SPLIT_TAG = /^((고층|저층)\s*[\d-]*|[가-힣A-Za-z]?\d*동|[\d~,\s-]+동|\d+(-\d+)*)$/;
 
 /**
- * 실거래가 데이터에서 한 단지가 고층/저층·동·지번 꼬리표로 갈라진 것을 다시 묶는 열쇠.
- * 같은 시군구·법정동·준공연도에 꼬리표를 뗀 이름이 같으면 같은 단지로 본다.
- * 이름이 지번뿐이면('(432-904)') 묶지 않는다.
+ * 갈라짐 꼬리표만 뗀 이름. '상계주공2(고층)' → '상계주공2', '개운고층' → '개운', '강촌마을(동아)'는 그대로.
+ * '저층주공8'처럼 맨 앞의 고층/저층은 단지 이름의 일부라 두고, 끝에 붙은 것만 뗀다.
  */
-export function splitKey(seq: string, code: string, m: Pick<ComplexMeta, 'name' | 'umdNm' | 'year'>): string {
-  const base = baseName(m.name);
-  return base ? `${code}|${m.umdNm}|${m.year ?? ''}|${base}` : seq;
+export const stripSplitTags = (name: string) => {
+  const noParen = name.replace(/\s*\(([^)]*)\)/g, (all, inner: string) => (SPLIT_TAG.test(inner.trim()) ? '' : all)).trim();
+  const noSuffix = noParen.replace(/(고층|저층)$/, '').trim();
+  return noSuffix || noParen;
+};
+
+const baseName = (name: string) => stripSplitTags(name).replace(/\s+/g, '');
+const mainLot = (jibun?: string) => (jibun ?? '').split('-')[0].replace(/^0+/, '');
+
+interface SplitItem {
+  seq: string;
+  code: string;
+  meta: Pick<ComplexMeta, 'name' | 'umdNm' | 'year' | 'jibun'>;
+}
+
+/**
+ * 실거래가 데이터에서 한 단지가 고층/저층·동·지번 꼬리표로 갈라진 것을 다시 묶는다.
+ * 같은 시군구·법정동에 꼬리표를 뗀 이름이 같고, 준공연도가 같거나 지번 본번이 같으면 같은 단지로 본다
+ * (저층을 먼저 지어 준공연도가 1~2년 다르기도 하다). 이름이 지번뿐이면('(432-904)') 묶지 않는다.
+ * 돌려주는 값은 묶음마다 seq 목록.
+ */
+export function splitGroups(items: SplitItem[]): string[][] {
+  const buckets = new Map<string, SplitItem[]>();
+  for (const it of items) {
+    const base = baseName(it.meta.name);
+    const key = base ? `${it.code}|${it.meta.umdNm}|${base}` : `seq|${it.seq}`;
+    buckets.set(key, [...(buckets.get(key) ?? []), it]);
+  }
+  const out: string[][] = [];
+  for (const list of buckets.values()) {
+    // 같은 이름 안에서 연도나 본번으로 이어지는 것끼리 묶는다(union-find)
+    const parent = list.map((_, i) => i);
+    const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
+    for (let i = 0; i < list.length; i++) {
+      for (let j = i + 1; j < list.length; j++) {
+        const a = list[i].meta;
+        const b = list[j].meta;
+        const sameYear = a.year != null && a.year === b.year;
+        const sameLot = !!mainLot(a.jibun) && mainLot(a.jibun) === mainLot(b.jibun);
+        if (sameYear || sameLot) parent[find(i)] = find(j);
+      }
+    }
+    const comps = new Map<number, string[]>();
+    list.forEach((it, i) => comps.set(find(i), [...(comps.get(find(i)) ?? []), it.seq]));
+    out.push(...comps.values());
+  }
+  return out;
 }
 
 interface Source {
@@ -140,15 +177,13 @@ export function buildAppData(dataRoot: string, out: string, from = '202101'): nu
 
   // 단지마다 거래가 가장 많은 지역 하나만 쓴다. 이웃 구 응답에 섞여 온 몇 건은 본 지역 거래와 겹칠 수 있어 더하지 않는다.
   // 그다음 고층/저층처럼 갈라진 단지를 묶는다.
-  const groups = new Map<string, { seq: string; src: Source }[]>();
-  for (const [seq, sources] of bySeq) {
-    const src = sources.reduce((a, b) => (b.trades > a.trades ? b : a));
-    const key = splitKey(seq, src.code, src.meta);
-    groups.set(key, [...(groups.get(key) ?? []), { seq, src }]);
-  }
+  const primary = new Map<string, Source>();
+  for (const [seq, sources] of bySeq) primary.set(seq, sources.reduce((a, b) => (b.trades > a.trades ? b : a)));
+  const groups = splitGroups([...primary].map(([seq, src]) => ({ seq, code: src.code, meta: src.meta })));
 
   const index: ComplexSummary[] = [];
-  for (const members of groups.values()) {
+  for (const seqs of groups) {
+    const members = seqs.map((seq) => ({ seq, src: primary.get(seq)! }));
     const lead = members.reduce((a, b) => (b.src.trades > a.src.trades ? b : a));
     const raw: AptType[] = members.flatMap(({ seq, src }) =>
       [...src.areas].map(([area, t]) => ({ area: Number(area), supply: supply[seq]?.[area]?.v ?? null, S: t.S, J: t.J })),

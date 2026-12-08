@@ -161,18 +161,35 @@ describe('거르기 규칙 2', () => {
   });
 });
 
-test('고층/저층처럼 괄호 꼬리표로 갈라진 단지는 같은 열쇠, 1·2단지는 다른 열쇠', async () => {
-  const { splitKey } = await import('./build');
-  const k = (name: string, year = 1987, dong = '상계동') => splitKey('x-' + name, '11350', { name, umdNm: dong, year });
-  expect(k('상계주공2(고층)')).toBe(k('상계주공2(저층)'));
-  expect(k('상계주공2(고층)')).not.toBe(k('상계주공3(고층)'));
-  expect(k('상계주공2(고층)')).not.toBe(k('상계주공2(저층)', 1988));
-  expect(k('(432-904)')).not.toBe(k('(432-905)'));
-  // 동·지번 꼬리표는 같은 단지
-  expect(k('가나3차(101동)')).toBe(k('가나3차(102동)'));
-  expect(k('강서센트레빌3차(894-0)')).toBe(k('강서센트레빌3차'));
-  // 건설사·단지·차수 괄호는 다른 단지
-  expect(k('강촌마을(동아)')).not.toBe(k('강촌마을(라이프)'));
-  expect(k('강남마을자연앤(4단지)')).not.toBe(k('강남마을자연앤(6단지)'));
-  expect(k('간석리페(1차)도시형생활주택')).not.toBe(k('간석리페(2차)도시형생활주택'));
+describe('갈라진 단지 묶기', async () => {
+  const { splitGroups, stripSplitTags } = await import('./build');
+  const it = (name: string, year: number, jibun: string, dong = '상계동', code = '11350') => ({ seq: `${name}|${jibun}`, code, meta: { name, umdNm: dong, year, jibun } });
+  const together = (...xs: ReturnType<typeof it>[]) => splitGroups(xs).length === 1;
+
+  test('꼬리표 떼기', () => {
+    expect(stripSplitTags('상계주공2(고층)')).toBe('상계주공2');
+    expect(stripSplitTags('개운고층')).toBe('개운');
+    expect(stripSplitTags('샛별한양6(고층1109-4)')).toBe('샛별한양6');
+    expect(stripSplitTags('현대4차저층(51~56동)')).toBe('현대4차');
+    expect(stripSplitTags('저층주공8')).toBe('저층주공8'); // 맨 앞은 이름의 일부
+    expect(stripSplitTags('강촌마을(동아)')).toBe('강촌마을(동아)');
+  });
+  test('고층/저층·동·지번 꼬리표는 묶는다', () => {
+    expect(together(it('상계주공2(고층)', 1987, '740'), it('상계주공2(저층)', 1987, '740'))).toBe(true);
+    expect(together(it('가나3차(101동)', 1990, '1'), it('가나3차(102동)', 1990, '1'))).toBe(true);
+    expect(together(it('강서센트레빌3차(894-0)', 2009, '894'), it('강서센트레빌3차', 2009, '894'))).toBe(true);
+  });
+  test('준공연도가 달라도 본번이 같으면 묶는다', () => {
+    expect(together(it('군자주공15(고층)', 1993, '1080'), it('군자주공15(저층)', 1992, '1080'))).toBe(true);
+    expect(together(it('개운고층', 1990, '889-1'), it('개운저층', 1988, '889-2'))).toBe(true);
+  });
+  test('연도도 본번도 다르면 묶지 않는다', () => {
+    expect(together(it('풍림(저층)', 1994, '385'), it('풍림고층', 1996, '405-1'))).toBe(false);
+  });
+  test('건설사·단지·차수 괄호, 지번뿐인 이름, 다른 동은 묶지 않는다', () => {
+    expect(together(it('강촌마을(동아)', 1993, '1'), it('강촌마을(라이프)', 1993, '1'))).toBe(false);
+    expect(together(it('강남마을자연앤(4단지)', 2002, '1'), it('강남마을자연앤(6단지)', 2002, '1'))).toBe(false);
+    expect(together(it('(432-904)', 2000, '432'), it('(432-905)', 2000, '432'))).toBe(false);
+    expect(together(it('삼성', 1990, '1'), it('삼성', 1990, '1', '중계동'))).toBe(false);
+  });
 });
