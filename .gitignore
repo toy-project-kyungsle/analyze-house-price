@@ -2,3 +2,8 @@ node_modules/
 dist/
 .env
 .DS_Store
+
+# 생성물: npm run data 로 만든다(실데이터가 있으면 실데이터, 없으면 샘플)
+/public/data/
+# 수집 저장소: GitHub Actions에서는 data 브랜치에 따로 보관한다
+/data/

@@ -1,0 +1,104 @@
+import { describe, expect, test } from 'vitest';
+import { isResidentialCommon, matchSupply } from './supply';
+import { applyMonth, normDong } from './transactions';
+import type { RegionStore } from './store';
+
+// 실제 건축물대장 응답에서 가져온 호 하나씩
+const doosan = [
+  { dongNm: '108동', hoNm: '1201호', exposPubuseGbCdNm: '전유', mainPurpsCdNm: '아파트', etcPurps: '아파트', area: 59.96 },
+  { dongNm: '108동', hoNm: '1201호', exposPubuseGbCdNm: '공용', mainPurpsCdNm: '아파트', etcPurps: '계단실,엘리베이터', area: 19.23 },
+  { dongNm: '108동', hoNm: '1201호', exposPubuseGbCdNm: '공용', mainPurpsCdNm: '부대시설', etcPurps: '지하대피소', area: 5.92 },
+  { dongNm: '108동', hoNm: '1201호', exposPubuseGbCdNm: '공용', mainPurpsCdNm: '아파트', etcPurps: '관리사무소,창고', area: 0.17 },
+  { dongNm: '108동', hoNm: '1201호', exposPubuseGbCdNm: '공용', mainPurpsCdNm: '아파트', etcPurps: '노인정,유아원,주민공동시설', area: 1 },
+  { dongNm: '108동', hoNm: '1201호', exposPubuseGbCdNm: '공용', mainPurpsCdNm: '연립주택', etcPurps: '지하주차장', area: 17.49 },
+];
+const hanyang = [
+  { dongNm: '102동', hoNm: '4502', exposPubuseGbCdNm: '전유', mainPurpsCdNm: '아파트', etcPurps: '공동주택(아파트)', area: 84.97 },
+  { dongNm: '102동', hoNm: '4502', exposPubuseGbCdNm: '공용', mainPurpsCdNm: '아파트', etcPurps: '벽체', area: 7.32 },
+  { dongNm: '102동', hoNm: '4502', exposPubuseGbCdNm: '공용', mainPurpsCdNm: '아파트', etcPurps: '계단실,승강기,홀', area: 27.28 },
+  { dongNm: '102동', hoNm: '4502', exposPubuseGbCdNm: '공용', mainPurpsCdNm: '부대시설', etcPurps: '계단실,창고', area: 0.65 },
+  { dongNm: '102동', hoNm: '4502', exposPubuseGbCdNm: '공용', mainPurpsCdNm: '부대시설', etcPurps: '지하주차장', area: 43.46 },
+  {
+    dongNm: '102동', hoNm: '4502', exposPubuseGbCdNm: '공용', mainPurpsCdNm: '복리시설',
+    etcPurps: '주민공동시설,스카이라운지,작은도서관,경로당,계단실,승강기홀', area: 2.58,
+  },
+];
+
+describe('공급면적', () => {
+  test('주거공용만 더한다: 계단실·승강기·벽체 O, 주차장·관리사무소·부대시설 X', () => {
+    expect(doosan.filter(isResidentialCommon).map((r) => r.etcPurps)).toEqual(['계단실,엘리베이터']);
+    expect(hanyang.filter(isResidentialCommon).map((r) => r.etcPurps)).toEqual(['벽체', '계단실,승강기,홀']);
+  });
+  test('같은 전용면적 호의 전유 + 주거공용', () => {
+    expect(matchSupply(doosan, 59.96)).toBe(79.19);
+    expect(matchSupply(hanyang, 84.97)).toBe(119.57);
+  });
+  test('전용면적이 다르거나 공용이 없으면 null', () => {
+    expect(matchSupply(doosan, 84.97)).toBeNull();
+    expect(matchSupply(doosan.slice(0, 1), 59.96)).toBeNull();
+  });
+});
+
+test('동 이름 맞추기', () => {
+  expect(normDong('101')).toBe('101동');
+  expect(normDong('306동')).toBe('306동');
+  expect(normDong('비젼 아파트 102')).toBe('102동');
+  expect(normDong('')).toBeNull();
+  expect(normDong('A')).toBeNull();
+});
+
+describe('한 달치 묶기', () => {
+  const empty = (): RegionStore => ({ code: '11230', complexes: {}, months: { S: {}, J: {} }, fetched: { S: {}, J: {} } });
+  const trade = (o: Record<string, string>) => ({
+    aptSeq: '11230-1', aptNm: '테스트', umdNm: '답십리동', umdCd: '10500', bonbun: '0990', bubun: '0000', landCd: '1',
+    excluUseAr: '59.96', dealAmount: '70,000', cdealType: '', aptDong: '101', buildYear: '2000', ...o,
+  });
+
+  test('매매: 해제 거래는 빼고, 단지·전용면적별 합계와 건수', () => {
+    const s = empty();
+    applyMonth(s, 'S', '202410', [trade({}), trade({ dealAmount: '72,000', aptDong: '102동' }), trade({ cdealType: 'O' })]);
+    expect(s.months.S['202410']).toEqual({ '11230-1': { '59.96': [142000, 2] } });
+    expect(s.complexes['11230-1']).toMatchObject({ umdCd: '10500', bonbun: '0990', dongs: { '59.96': ['101동', '102동'] } });
+  });
+
+  test('전월세: 월세 0인 전세만', () => {
+    const s = empty();
+    const rent = (deposit: string, monthlyRent: string) => ({ aptSeq: '11230-1', aptNm: '테스트', umdNm: '답십리동', excluUseAr: '59.9600', deposit, monthlyRent });
+    applyMonth(s, 'J', '202410', [rent('40,000', '0'), rent('10,000', '120'), rent('42,000', '0')]);
+    expect(s.months.J['202410']).toEqual({ '11230-1': { '59.96': [82000, 2] } });
+  });
+
+  test('같은 달을 다시 받으면 통째로 바꾼다', () => {
+    const s = empty();
+    applyMonth(s, 'S', '202410', [trade({}), trade({})]);
+    applyMonth(s, 'S', '202410', [trade({})]);
+    expect(s.months.S['202410']['11230-1']['59.96']).toEqual([70000, 1]);
+  });
+});
+
+describe('응답 판정', async () => {
+  const { judge } = await import('./client');
+  test('초당 제한(23)은 쉬었다 다시, 하루 한도(22)는 멈춤', () => {
+    const perSecond = '{"OpenAPI_ServiceResponse":{"cmmMsgHeader":{"errMsg":"LIMITED_NUMBER_OF_SERVICE_REQUESTS_PER_SECOND_EXCEEDS_ERROR","returnReasonCode":"23"}}}';
+    const daily = '<OpenAPI_ServiceResponse><cmmMsgHeader><errMsg>LIMITED_NUMBER_OF_SERVICE_REQUESTS_EXCEEDS_ERROR</errMsg><returnReasonCode>22</returnReasonCode></cmmMsgHeader></OpenAPI_ServiceResponse>';
+    expect(judge(429, perSecond)).toBe('throttle');
+    expect(judge(200, daily)).toBe('quota');
+  });
+  test('미등록 키는 키 오류, 정상 코드는 통과', () => {
+    expect(judge(403, '<returnReasonCode>30</returnReasonCode>')).toBe('key');
+    expect(judge(200, '<resultCode>000</resultCode>')).toBe('ok');
+    expect(judge(200, '{"response":{"header":{"resultCode":"00"}}}')).toBe('ok');
+    expect(judge(502, '')).toBe('retry');
+  });
+});
+
+test('가까운 전용면적은 한 평형으로 합친다', async () => {
+  const { mergeTypes } = await import('./build');
+  const t = (area: number, n: number, supply: number | null = null) => ({ area, supply, S: { '202401': [n * 1000, n] as [number, number] }, J: {} });
+  const merged = mergeTypes([t(59.96, 1), t(59.99, 5, 79.2), t(59.97, 2), t(84.97, 3), t(121.64, 1), t(121.94, 2)]);
+  expect(merged.map((m) => [m.area, m.supply, m.S['202401'][1]])).toEqual([
+    [59.99, 79.2, 8],
+    [84.97, null, 3],
+    [121.94, null, 3],
+  ]);
+});

@@ -4,12 +4,16 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "predev": "tsx scripts/data.ts --if-missing",
     "dev": "vite",
+    "prebuild": "tsx scripts/data.ts --if-missing",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc",
-    "sample": "tsx scripts/make-sample-data.ts"
+    "data": "tsx scripts/data.ts",
+    "sample": "tsx scripts/data.ts --sample",
+    "collect": "tsx scripts/collect/collect.ts"
   },
   "dependencies": {
     "chart.js": "^4.6.3",

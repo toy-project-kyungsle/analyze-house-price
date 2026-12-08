@@ -1,18 +1,10 @@
-// 실데이터 수집 전까지 쓸 샘플 데이터를 만든다. 단지명은 모두 가상이고 가격도 지어낸 값이다.
-// 출력 형식은 실제 수집기(GitHub Actions)가 만들 형식과 같다.
-//
-//   public/data/index.json        검색용 단지 목록
-//   public/data/apt/<key>.json    단지별 평형 · 월별 [합계(만원), 건수]
-//
-// 실행: npm run sample
-
+// 실데이터 수집 전에 쓰는 샘플 데이터. 단지명은 모두 가상이고 가격도 지어낸 값이다.
+// 출력 형식은 수집기(scripts/collect/build.ts)가 만드는 것과 같다.
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 import { monthRange, toIndex } from '../src/lib/month';
 import type { AptType, Complex, ComplexSummary, DataIndex } from '../src/lib/types';
 
-const OUT = join(dirname(fileURLToPath(import.meta.url)), '..', 'public', 'data');
 const UPDATED_AT = '2026-12-08';
 const MONTHS = monthRange('202101', '202611');
 
@@ -133,18 +125,21 @@ function makeType(c: SampleComplex, [area, supply]: [number, number | null], see
   return { area, supply, S, J };
 }
 
-rmSync(OUT, { recursive: true, force: true });
-mkdirSync(join(OUT, 'apt'), { recursive: true });
+/** out(보통 public/data)에 샘플 데이터를 쓰고 단지 수를 돌려준다 */
+export function writeSample(out: string): number {
+  rmSync(out, { recursive: true, force: true });
+  mkdirSync(join(out, 'apt'), { recursive: true });
 
-const index: ComplexSummary[] = [];
-COMPLEXES.forEach((c, ci) => {
-  const { key, name, sido, sigungu, dong, year } = c;
-  const types = c.areas.map((a, ai) => makeType(c, a, (ci + 1) * 1000 + ai));
-  index.push({ key, name, sido, sigungu, dong, year, areas: types.map((t) => t.area) });
-  const complex: Complex = { key, name, sido, sigungu, dong, year, types };
-  writeFileSync(join(OUT, 'apt', `${key}.json`), JSON.stringify(complex));
-});
-const dataIndex: DataIndex = { updatedAt: UPDATED_AT, sample: true, complexes: index };
-writeFileSync(join(OUT, 'index.json'), JSON.stringify(dataIndex));
+  const index: ComplexSummary[] = [];
+  COMPLEXES.forEach((c, ci) => {
+    const { key, name, sido, sigungu, dong, year } = c;
+    const types = c.areas.map((a, ai) => makeType(c, a, (ci + 1) * 1000 + ai));
+    index.push({ key, name, sido, sigungu, dong, year, areas: types.map((t) => t.area) });
+    const complex: Complex = { key, name, sido, sigungu, dong, year, types };
+    writeFileSync(join(out, 'apt', `${key}.json`), JSON.stringify(complex));
+  });
+  const dataIndex: DataIndex = { updatedAt: UPDATED_AT, sample: true, complexes: index };
+  writeFileSync(join(out, 'index.json'), JSON.stringify(dataIndex));
 
-console.log(`샘플 데이터: 단지 ${index.length}개 → ${OUT}`);
+  return index.length;
+}
