@@ -30,19 +30,24 @@ export function normDong(s: string | undefined): string | null {
   return m ? `${Number(m[1])}동` : null;
 }
 
-function touchMeta(store: RegionStore, it: XmlItem, kind: Kind): ComplexMeta {
+function touchMeta(store: RegionStore, it: XmlItem, kind: Kind, ym: string): ComplexMeta {
   const seq = it.aptSeq;
   const m = (store.complexes[seq] ??= { name: it.aptNm, umdNm: it.umdNm });
-  // 이름·지번은 최근 거래 기준으로 덮어쓴다. 법정동 코드·본번·부번은 매매 상세에만 있다.
-  if (it.aptNm) m.name = it.aptNm;
-  if (it.umdNm) m.umdNm = it.umdNm;
-  if (it.jibun) m.jibun = it.jibun;
-  if (it.buildYear) m.year = Number(it.buildYear);
-  if (kind === 'S') {
+  // 과거 달을 나중에 채우기도 하고 매매·전세를 동시에 받기도 해서, 더 최근 거래일 때만 덮어쓴다.
+  // 같은 달이면 매매를 믿는다. 법정동 코드·본번·부번은 매매 상세에만 있다.
+  const newer = !m.lastYm || ym > m.lastYm || (ym === m.lastYm && kind === 'S');
+  if (kind === 'S' && (newer || !m.umdCd)) {
     if (it.umdCd) m.umdCd = it.umdCd;
     if (it.bonbun) m.bonbun = it.bonbun;
     if (it.bubun) m.bubun = it.bubun;
     if (it.landCd) m.landCd = it.landCd;
+  }
+  if (newer) {
+    if (it.aptNm) m.name = it.aptNm;
+    if (it.umdNm) m.umdNm = it.umdNm;
+    if (it.jibun) m.jibun = it.jibun;
+    if (it.buildYear) m.year = Number(it.buildYear);
+    m.lastYm = ym;
   }
   return m;
 }
@@ -65,7 +70,7 @@ export function applyMonth(store: RegionStore, kind: Kind, ym: string, items: Xm
     }
     if (!(amount > 0)) continue;
 
-    const meta = touchMeta(store, it, kind);
+    const meta = touchMeta(store, it, kind, ym);
     if (kind === 'S') {
       const dong = normDong(it.aptDong);
       const list = ((meta.dongs ??= {})[area] ??= []);

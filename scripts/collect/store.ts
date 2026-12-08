@@ -22,6 +22,8 @@ export interface ComplexMeta {
   bubun?: string;
   landCd?: string;
   year?: number;
+  /** 이름·지번을 마지막으로 반영한 거래의 달. 이보다 오래된 거래로는 덮어쓰지 않는다 */
+  lastYm?: string;
   /** 전용면적별로 거래가 있었던 동(건축물대장 조회용, 최대 5개) */
   dongs?: Record<string, string[]>;
 }

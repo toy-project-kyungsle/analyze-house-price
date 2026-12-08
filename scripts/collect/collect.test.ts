@@ -92,13 +92,36 @@ describe('응답 판정', async () => {
   });
 });
 
-test('가까운 전용면적은 한 평형으로 합친다', async () => {
+describe('평형 합치기', async () => {
   const { mergeTypes } = await import('./build');
   const t = (area: number, n: number, supply: number | null = null) => ({ area, supply, S: { '202401': [n * 1000, n] as [number, number] }, J: {} });
-  const merged = mergeTypes([t(59.96, 1), t(59.99, 5, 79.2), t(59.97, 2), t(84.97, 3), t(121.64, 1), t(121.94, 2)]);
-  expect(merged.map((m) => [m.area, m.supply, m.S['202401'][1]])).toEqual([
-    [59.99, 79.2, 8],
-    [84.97, null, 3],
-    [121.94, null, 3],
-  ]);
+  const view = (xs: ReturnType<typeof mergeTypes>) => xs.map((m) => [m.area, m.S['202401'][1]]);
+
+  test('1㎡ 미만 간격은 합치고, 대표 면적은 거래가 가장 많은 면적', () => {
+    // 상계주공2(고층) 37.46과 정수로 신고된 38
+    expect(view(mergeTypes([t(37.46, 9), t(38, 2), t(41.3, 6)]))).toEqual([[37.46, 11], [41.3, 6]]);
+  });
+  test('묶음 폭이 2㎡를 넘으면 사슬처럼 이어 붙이지 않는다', () => {
+    expect(view(mergeTypes([t(80, 9), t(80.9, 9), t(81.8, 9), t(82.7, 9)]))).toEqual([[80, 27], [82.7, 9]]);
+  });
+  test('평 표시가 같고 한쪽이 5건 미만이면 2.5㎡ 안에서 합친다', () => {
+    // 21평 21평 21평 22평 22평으로 보이던 2021년 단지
+    const xs = mergeTypes([t(58.93, 1), t(59.9, 3), t(61.07, 1), t(62.15, 4), t(63.06, 3)]);
+    expect(new Set(xs.map((x) => x.area)).size).toBe(xs.length);
+    expect(xs.length).toBeLessThanOrEqual(3);
+    expect(xs.reduce((a, x) => a + x.S['202401'][1], 0)).toBe(12);
+  });
+  test('거래가 충분한 서로 다른 평형은 그대로 둔다', () => {
+    expect(view(mergeTypes([t(59.97, 50), t(84.98, 80)]))).toEqual([[59.97, 50], [84.98, 80]]);
+  });
+});
+
+test('단지 이름은 더 최근 거래일 때만 바꾼다', () => {
+  const s: RegionStore = { code: '11230', complexes: {}, months: { S: {}, J: {} }, fetched: { S: {}, J: {} } };
+  const t = (name: string) => ({ aptSeq: '11230-9', aptNm: name, umdNm: '답십리동', excluUseAr: '84.97', dealAmount: '90,000', cdealType: '' });
+  applyMonth(s, 'S', '202610', [t('새이름')]);
+  applyMonth(s, 'S', '202101', [t('옛이름')]);
+  expect(s.complexes['11230-9'].name).toBe('새이름');
+  applyMonth(s, 'J', '202610', [{ ...t('전세쪽이름'), deposit: '50,000', monthlyRent: '0' }]);
+  expect(s.complexes['11230-9'].name).toBe('새이름'); // 같은 달이면 매매를 믿는다
 });

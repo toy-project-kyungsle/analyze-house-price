@@ -22,6 +22,8 @@ export interface ComplexSummary {
   sido: string;
   sigungu: string;
   dong: string;
+  /** 지번(예 '740'). 이름이 같은 단지를 구분하고 지번으로 찾을 때 쓴다 */
+  jibun?: string;
   year: number | null;
   areas: number[];
 }

@@ -26,7 +26,7 @@ export interface SearchRow {
 export function buildSearchIndex(complexes: ComplexSummary[]): SearchRow[] {
   return complexes.map((c) => {
     const name = norm(c.name);
-    return { item: c, name, cho: choseong(name), hay: name + norm(`${c.sido}${c.sigungu}${c.dong}`) };
+    return { item: c, name, cho: choseong(name), hay: name + norm(`${c.sido}${c.sigungu}${c.dong}${c.jibun ?? ''}`) };
   });
 }
 

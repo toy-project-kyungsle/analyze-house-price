@@ -818,6 +818,15 @@ mark {
   font-weight: 750;
   letter-spacing: -0.02em;
 }
+.area-m2 {
+  color: var(--text-3);
+  font-size: 15px;
+  font-weight: 650;
+}
+.area.is-on .area-m2 {
+  color: inherit;
+  opacity: 0.7;
+}
 .area-est {
   padding: 1px 6px;
   border-radius: 6px;
@@ -1615,4 +1624,29 @@ mark {
   .hero-sale {
     stroke-dashoffset: 0;
   }
+}
+
+/* 같은 단지의 다른 이름 · 평형 더보기 */
+.complex-siblings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  color: var(--text-3);
+  font-size: 13px;
+}
+.chip--sm {
+  height: 28px;
+  padding: 0 11px;
+  font-size: 13px;
+  text-decoration: none;
+}
+.area--more {
+  min-width: 96px;
+  border-style: dashed;
+  background: transparent;
+}
+.area--more .area-py {
+  color: var(--text-2);
 }

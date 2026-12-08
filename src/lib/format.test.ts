@@ -24,9 +24,12 @@ test('수익률 표시', () => {
   expect(pct(Infinity)).toBe('무한대');
 });
 
-test('평형: 공급면적이 있으면 정확히, 없으면 범위로', () => {
+test('평형: 공급면적이 있으면 정확히, 같은 단지 비율이 있으면 그걸로, 없으면 범위로', () => {
   expect(areaInfo(84.97, 112.4)).toEqual({ exact: true, label: '34평' });
-  expect(areaInfo(84.97, null)).toEqual({ exact: false, label: '32~35평' });
+  expect(areaInfo(84.97, null, 1.3)).toEqual({ exact: false, label: '약 33평' });
+  expect(areaInfo(84.97, null)).toEqual({ exact: false, label: '31~33평' });
+  // 원래 식은 19㎡를 11~13평으로 부풀렸다
+  expect(areaInfo(19.15, null)).toEqual({ exact: false, label: '8~9평' });
 });
 
 test('검색: 띄어쓰기 단위 AND, 초성, 지역명, 2자 미만 무시', () => {

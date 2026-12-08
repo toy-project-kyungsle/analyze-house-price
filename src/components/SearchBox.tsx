@@ -208,7 +208,7 @@ export function SearchBox({ size = 'md', ref }: { size?: 'md' | 'lg'; ref?: Ref<
                     <span className="opt-name">
                       <Highlight text={c.name} query={result.kind === 'results' ? result.query : ''} />
                     </span>
-                    <span className="opt-region">{[c.sido, c.sigungu, c.dong].filter(Boolean).join(' ')}</span>
+                    <span className="opt-region">{[c.sido, c.sigungu, c.dong, c.jibun].filter(Boolean).join(' ')}</span>
                   </span>
                   {c.year && <span className="opt-year">{c.year}년</span>}
                   {c.areas && (

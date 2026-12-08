@@ -13,7 +13,8 @@
     "typecheck": "tsc",
     "data": "tsx scripts/data.ts",
     "sample": "tsx scripts/data.ts --sample",
-    "collect": "tsx scripts/collect/collect.ts"
+    "collect": "tsx scripts/collect/collect.ts",
+    "discover": "tsx scripts/collect/discover.ts"
   },
   "dependencies": {
     "chart.js": "^4.6.3",

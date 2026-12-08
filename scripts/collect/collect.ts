@@ -11,40 +11,14 @@
 //
 // 중간에 멈춰도(한도 초과, Ctrl+C) 받은 데까지는 저장되고 다음 실행에서 이어 받는다.
 
-import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { diffMonths, monthRange } from '../../src/lib/month';
 import { Budget, Client, KeyRejected, kstDate, pool, QuotaExceeded, type ApiName } from './client';
+import { loadKey, parseArgs, ROOT } from './cli';
 import { resolveRegions } from './regions';
 import { DataDir, type Kind, type RegionStore } from './store';
 import { lookupSupply } from './supply';
 import { applyMonth, fetchMonth } from './transactions';
-
-const ROOT = fileURLToPath(new URL('../..', import.meta.url));
-
-function parseArgs(argv: string[]) {
-  const args: Record<string, string | boolean> = {};
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    if (!a.startsWith('--')) continue;
-    const [k, v] = a.slice(2).split('=');
-    if (v !== undefined) args[k] = v;
-    else if (argv[i + 1] && !argv[i + 1].startsWith('--')) args[k] = argv[++i];
-    else args[k] = true;
-  }
-  return args;
-}
-
-function loadKey(): string {
-  if (process.env.DATA_GO_KR_KEY) return process.env.DATA_GO_KR_KEY.trim();
-  const env = join(ROOT, '.env');
-  if (existsSync(env)) {
-    const line = readFileSync(env, 'utf8').split('\n').find((l) => l.startsWith('DATA_GO_KR_KEY='));
-    if (line) return line.slice('DATA_GO_KR_KEY='.length).trim();
-  }
-  throw new Error('DATA_GO_KR_KEY가 없어요. .env 파일이나 환경변수에 넣어 주세요');
-}
 
 const kstYm = () => kstDate().replace(/-/g, '').slice(0, 6);
 const daysSince = (iso: string) => (Date.now() - Date.parse(iso)) / 86_400_000;

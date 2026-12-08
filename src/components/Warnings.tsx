@@ -2,10 +2,16 @@ import type { Warning } from '../lib/logic';
 import { ymLabel } from '../lib/month';
 import { Icon } from './Icon';
 
-export function Warnings({ warnings, onPick }: { warnings: Warning[]; onPick(kind: 'peak' | 'trough'): void }) {
-  if (!warnings.length) return null;
+export function Warnings({ warnings, onPick, tiny = false }: { warnings: Warning[]; onPick(kind: 'peak' | 'trough'): void; tiny?: boolean }) {
+  if (!warnings.length && !tiny) return null;
   return (
     <ul className="warnings">
+      {tiny && (
+        <li className="warn">
+          <Icon name="info" />
+          <span className="warn-text">전용 30㎡ 미만만 있는 단지예요. 도시형 생활주택처럼 일반 아파트와 시세 흐름이 다를 수 있어요.</span>
+        </li>
+      )}
       {warnings.map((w) => (
         <li key={w.code} className="warn">
           <Icon name="alert" />

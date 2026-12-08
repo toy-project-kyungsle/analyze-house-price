@@ -48,6 +48,39 @@ export function avgOf(series: Series, ym: YM): number | null {
   return v && v[1] > 0 ? v[0] / v[1] : null;
 }
 
+const median = (xs: number[]) => {
+  const s = [...xs].sort((a, b) => a - b);
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
+
+export const OUTLIER_LOW = 0.75;
+export const OUTLIER_HIGH = 1.33;
+
+/**
+ * 1건짜리 달이 앞뒤 3개월(거래 있는 달) 평균들의 중앙값보다 크게 낮거나 높으면 이상치로 본다.
+ * 직거래·특수관계 거래로 보이는 저가 단건이 전저점이 되면 수익률이 수천 %로 튄다.
+ */
+export function isOutlier(series: Series, ym: YM): boolean {
+  const v = series[ym];
+  if (!v || v[1] !== 1) return false;
+  const around: number[] = [];
+  for (let d = -3; d <= 3; d++) {
+    const a = d === 0 ? null : avgOf(series, addMonths(ym, d));
+    if (a !== null) around.push(a);
+  }
+  if (around.length < 2) return false;
+  const r = v[0] / median(around);
+  return r < OUTLIER_LOW || r > OUTLIER_HIGH;
+}
+
+/** 이상치 달을 뺀 시계열 */
+export function withoutOutliers(series: Series): Series {
+  const out: Series = {};
+  for (const [ym, v] of Object.entries(series)) if (!isOutlier(series, ym)) out[ym] = v;
+  return out;
+}
+
 export function round100(v: number): number {
   return Math.round(v / 100) * 100;
 }
@@ -140,15 +173,21 @@ export function pointAt(S: Series, J: Series, ym: YM, saleRadius = 0): Point | n
   return { ym, sale, jeonse: nearestWithin(J, sale.ym, JEONSE_RADIUS) };
 }
 
-/** 평형 하나의 기준 시점 세 개와 경고. picks에 직접 고른 달이 있으면 자동 탐색 대신 쓴다. */
+/**
+ * 평형 하나의 기준 시점 세 개와 경고. picks에 직접 고른 달이 있으면 자동 탐색 대신 쓴다.
+ * 자동으로 찾을 때는 이상치 달(isOutlier)을 후보에서 뺀다. 직접 고른 달은 그대로 쓴다.
+ */
 export function analyze(type: Pick<AptType, 'S' | 'J'>, { picks = {}, nowYm }: { picks?: Picks; nowYm?: YM } = {}): Analysis {
-  const { S, J } = type;
-  const peakYm = picks.peak ?? findPeak(S);
-  const troughYm = picks.trough ?? findTrough(S, peakYm);
-  const currentYm = findCurrent(S);
+  const S = type.S;
+  const cleanS = withoutOutliers(S);
+  const J = withoutOutliers(type.J);
+  const peakYm = picks.peak ?? findPeak(cleanS);
+  const troughYm = picks.trough ?? findTrough(cleanS, peakYm);
+  // 최근 달이 전부 이상치면 원래 시계열의 최근 달을 쓴다
+  const currentYm = findCurrent(cleanS) ?? findCurrent(S);
 
-  const peak = peakYm ? pointAt(S, J, peakYm, picks.peak ? PICK_RADIUS : 0) : null;
-  const trough = troughYm ? pointAt(S, J, troughYm, picks.trough ? PICK_RADIUS : 0) : null;
+  const peak = peakYm ? pointAt(picks.peak ? S : cleanS, J, peakYm, picks.peak ? PICK_RADIUS : 0) : null;
+  const trough = troughYm ? pointAt(picks.trough ? S : cleanS, J, troughYm, picks.trough ? PICK_RADIUS : 0) : null;
   const current = currentYm ? pointAt(S, J, currentYm) : null;
 
   const warnings: Warning[] = [];

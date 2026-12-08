@@ -3,13 +3,13 @@
 
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { areaInfo, complexRatio } from '../../src/lib/area';
 import type { AptType, Complex, ComplexSummary, DataIndex, Series } from '../../src/lib/types';
 import { kstDate } from './client';
 import { regionOf } from './regions';
-import { DataDir } from './store';
+import { DataDir, type ComplexMeta } from './store';
 
-/** 전용면적이 0.5㎡ 미만으로 차이 나면 같은 평형(A·B·C 타입 등)으로 본다 */
-const SAME_TYPE_GAP = 0.5;
+const countOf = (s: Series) => Object.values(s).reduce((acc, v) => acc + v[1], 0);
 
 function addSeries(into: Series, from: Series) {
   for (const [ym, [sum, n]] of Object.entries(from)) {
@@ -19,26 +19,70 @@ function addSeries(into: Series, from: Series) {
   }
 }
 
-const countOf = (s: Series) => Object.values(s).reduce((acc, v) => acc + v[1], 0);
+/** 묶음 하나로 합친다. 대표 면적·공급면적은 매매가 가장 많은 면적을 따른다. */
+function combine(group: AptType[]): AptType {
+  const lead = [...group].sort((a, b) => countOf(b.S) - countOf(a.S))[0];
+  const merged: AptType = { area: lead.area, supply: lead.supply ?? group.find((t) => t.supply)?.supply ?? null, S: {}, J: {} };
+  for (const t of group) {
+    addSeries(merged.S, t.S);
+    addSeries(merged.J, t.J);
+  }
+  return merged;
+}
 
-/** 가까운 전용면적끼리 합친다. 대표 면적과 공급면적은 매매가 가장 많은 면적을 따른다. */
+/** 이웃끼리 간격 1㎡ 미만이고 묶음 폭이 2㎡ 미만이면 같은 평형(정수로 반올림한 신고, A·B 타입 등) */
+const NEAR_GAP = 1.0;
+const NEAR_WIDTH = 2.0;
+/** 평 표시가 같은 이웃 평형은 한쪽 매매가 5건 미만이고 간격이 2.5㎡ 미만이면 합친다 */
+const SAME_LABEL_GAP = 2.5;
+const THIN = 5;
+
+/**
+ * 가까운 전용면적끼리 합친다.
+ * 0.5~1.5㎡ 차이 나는 이웃 평형의 ㎡당 가격 비율은 중앙값 1.00이고 77~81%가 ±10% 안이라 합쳐도 시세가 섞이지 않는다.
+ */
 export function mergeTypes(types: AptType[]): AptType[] {
   const sorted = [...types].sort((a, b) => a.area - b.area);
+
   const groups: AptType[][] = [];
   for (const t of sorted) {
-    const last = groups.at(-1);
-    if (last && t.area - last[last.length - 1].area < SAME_TYPE_GAP) last.push(t);
+    const g = groups.at(-1);
+    if (g && t.area - g[g.length - 1].area < NEAR_GAP && t.area - g[0].area < NEAR_WIDTH) g.push(t);
     else groups.push([t]);
   }
-  return groups.map((g) => {
-    const lead = [...g].sort((a, b) => countOf(b.S) - countOf(a.S))[0];
-    const merged: AptType = { area: lead.area, supply: lead.supply ?? g.find((t) => t.supply)?.supply ?? null, S: {}, J: {} };
-    for (const t of g) {
-      addSeries(merged.S, t.S);
-      addSeries(merged.J, t.J);
+  let merged = groups.map(combine);
+
+  const ratio = complexRatio(merged);
+  const label = (t: AptType) => areaInfo(t.area, t.supply, ratio).label;
+  const out: AptType[] = [];
+  const members = new Map<AptType, AptType[]>();
+  for (const t of merged) {
+    const prev = out.at(-1);
+    const prevGroup = prev && members.get(prev);
+    if (
+      prev && prevGroup &&
+      label(prev) === label(t) &&
+      t.area - prevGroup[prevGroup.length - 1].area < SAME_LABEL_GAP &&
+      Math.min(countOf(prev.S), countOf(t.S)) < THIN
+    ) {
+      const next = combine([...prevGroup, t]);
+      members.delete(prev);
+      members.set(next, [...prevGroup, t]);
+      out[out.length - 1] = next;
+    } else {
+      out.push(t);
+      members.set(t, [t]);
     }
-    return merged;
-  });
+  }
+  merged = out;
+  return merged;
+}
+
+interface Source {
+  code: string;
+  meta: ComplexMeta;
+  areas: Map<string, { S: Series; J: Series }>;
+  trades: number;
 }
 
 export function buildAppData(dataRoot: string, out: string, from = '202101'): number {
@@ -47,41 +91,46 @@ export function buildAppData(dataRoot: string, out: string, from = '202101'): nu
   rmSync(out, { recursive: true, force: true });
   mkdirSync(join(out, 'apt'), { recursive: true });
 
-  const index: ComplexSummary[] = [];
+  // 단지(aptSeq) → 지역별 원본. API가 이웃 구 단지를 함께 돌려주기도 해서 같은 단지가 여러 지역 파일에 있다.
+  const bySeq = new Map<string, Source[]>();
   for (const code of dir.regionCodes().sort()) {
     const store = dir.loadRegion(code);
-    const region = regionOf(code);
-
-    // 단지 → 면적 → { S, J }
-    const bySeq = new Map<string, Map<string, { S: Series; J: Series }>>();
+    const local = new Map<string, Source>();
     for (const kind of ['S', 'J'] as const) {
       for (const [ym, agg] of Object.entries(store.months[kind])) {
         if (ym < from) continue;
         for (const [seq, byArea] of Object.entries(agg)) {
-          const areas = bySeq.get(seq) ?? new Map();
-          bySeq.set(seq, areas);
+          const meta = store.complexes[seq];
+          if (!meta) continue;
+          let src = local.get(seq);
+          if (!src) local.set(seq, (src = { code, meta, areas: new Map(), trades: 0 }));
           for (const [area, v] of Object.entries(byArea)) {
-            const t = areas.get(area) ?? { S: {}, J: {} };
-            areas.set(area, t);
+            const t = src.areas.get(area) ?? { S: {}, J: {} };
+            src.areas.set(area, t);
             t[kind][ym] = v;
+            if (kind === 'S') src.trades += v[1];
           }
         }
       }
     }
+    for (const [seq, src] of local) bySeq.set(seq, [...(bySeq.get(seq) ?? []), src]);
+  }
 
-    for (const [seq, areas] of bySeq) {
-      // 전세만 있는 면적도 합칠 때 쓰고, 합친 뒤 매매가 없는 평형은 뺀다
-      const types = mergeTypes(
-        [...areas].map(([area, t]) => ({ area: Number(area), supply: supply[seq]?.[area]?.v ?? null, S: t.S, J: t.J })),
-      ).filter((t) => countOf(t.S) > 0);
-      const meta = store.complexes[seq];
-      if (!types.length || !meta) continue;
+  const index: ComplexSummary[] = [];
+  for (const [seq, sources] of bySeq) {
+    // 거래가 가장 많은 지역 하나만 쓴다. 이웃 구 응답에 섞여 온 몇 건은 본 지역 거래와 겹칠 수 있어 더하지 않는다.
+    const src = sources.reduce((a, b) => (b.trades > a.trades ? b : a));
+    const types = mergeTypes(
+      [...src.areas].map(([area, t]) => ({ area: Number(area), supply: supply[seq]?.[area]?.v ?? null, S: t.S, J: t.J })),
+    ).filter((t) => countOf(t.S) > 0);
+    if (!types.length) continue;
 
-      const base = { key: seq, name: meta.name, sido: region.sido, sigungu: region.sigungu, dong: meta.umdNm, year: meta.year ?? null };
-      const complex: Complex = { ...base, types };
-      writeFileSync(join(out, 'apt', `${seq}.json`), JSON.stringify(complex));
-      index.push({ ...base, areas: types.map((t) => t.area) });
-    }
+    const region = regionOf(src.code);
+    const m = src.meta;
+    const base = { key: seq, name: m.name, sido: region.sido, sigungu: region.sigungu, dong: m.umdNm, jibun: m.jibun, year: m.year ?? null };
+    const complex: Complex = { ...base, types };
+    writeFileSync(join(out, 'apt', `${seq}.json`), JSON.stringify(complex));
+    index.push({ ...base, areas: types.map((t) => t.area) });
   }
 
   index.sort((a, b) => a.name.localeCompare(b.name, 'ko'));
