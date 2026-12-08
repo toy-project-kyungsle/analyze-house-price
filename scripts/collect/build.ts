@@ -7,6 +7,7 @@ import { areaInfo, complexRatio } from '../../src/lib/area';
 import type { AptType, Complex, ComplexSummary, DataIndex, Series } from '../../src/lib/types';
 import { kstDate } from './client';
 import { regionOf } from './regions';
+import { cleanName, hasFloorTag } from './names';
 import { DataDir, type ComplexMeta } from './store';
 
 const countOf = (s: Series) => Object.values(s).reduce((acc, v) => acc + v[1], 0);
@@ -94,19 +95,25 @@ export const stripSplitTags = (name: string) => {
   return noSuffix || noParen;
 };
 
-const baseName = (name: string) => stripSplitTags(name).replace(/\s+/g, '');
+const baseName = (name: string) => stripSplitTags(cleanName(name)).replace(/\s+/g, '');
+/** 예전 저장소는 원래 이름을 name에 두었으므로 rawName이 없으면 name을 원래 이름으로 본다 */
+const rawOf = (m: Pick<ComplexMeta, 'name' | 'rawName'>) => m.rawName ?? m.name;
+const floorOf = (m: Pick<ComplexMeta, 'name' | 'rawName' | 'floorTag'>) => !!m.floorTag || hasFloorTag(rawOf(m));
 const mainLot = (jibun?: string) => (jibun ?? '').split('-')[0].replace(/^0+/, '');
 
 interface SplitItem {
   seq: string;
   code: string;
-  meta: Pick<ComplexMeta, 'name' | 'umdNm' | 'year' | 'jibun'>;
+  meta: Pick<ComplexMeta, 'name' | 'rawName' | 'floorTag' | 'umdNm' | 'year' | 'jibun'>;
 }
 
 /**
  * 실거래가 데이터에서 한 단지가 고층/저층·동·지번 꼬리표로 갈라진 것을 다시 묶는다.
- * 같은 시군구·법정동에 꼬리표를 뗀 이름이 같고, 준공연도가 같거나 지번 본번이 같으면 같은 단지로 본다
- * (저층을 먼저 지어 준공연도가 1~2년 다르기도 하다). 이름이 지번뿐이면('(432-904)') 묶지 않는다.
+ * 같은 시군구·법정동에 꼬리표를 뗀 이름이 같고, 다음 중 하나면 같은 단지로 본다.
+ *   - 둘 다 원래 이름에 고층/저층이 붙어 있었다(준공연도·지번이 달라도 묶는다)
+ *   - 준공연도가 같다
+ *   - 지번 본번이 같다(저층을 먼저 지어 준공연도가 1~2년 다르기도 하다)
+ * 이름이 지번뿐이면('(432-904)') 묶지 않는다.
  * 돌려주는 값은 묶음마다 seq 목록.
  */
 export function splitGroups(items: SplitItem[]): string[][] {
@@ -125,9 +132,10 @@ export function splitGroups(items: SplitItem[]): string[][] {
       for (let j = i + 1; j < list.length; j++) {
         const a = list[i].meta;
         const b = list[j].meta;
+        const bothFloor = floorOf(a) && floorOf(b);
         const sameYear = a.year != null && a.year === b.year;
         const sameLot = !!mainLot(a.jibun) && mainLot(a.jibun) === mainLot(b.jibun);
-        if (sameYear || sameLot) parent[find(i)] = find(j);
+        if (bothFloor || sameYear || sameLot) parent[find(i)] = find(j);
       }
     }
     const comps = new Map<number, string[]>();
@@ -194,16 +202,18 @@ export function buildAppData(dataRoot: string, out: string, from = '202101'): nu
     const region = regionOf(lead.src.code);
     const m = lead.src.meta;
     const merged = members.length > 1;
+    const name = cleanName(m.name);
     const base = {
       key: lead.seq,
-      name: merged ? stripSplitTags(m.name) : m.name,
+      name: merged ? stripSplitTags(name) : name,
       sido: region.sido,
       sigungu: region.sigungu,
       dong: m.umdNm,
       jibun: m.jibun,
       year: m.year ?? null,
     };
-    const aliases = merged ? members.map((x) => x.src.meta.name) : undefined;
+    const raws = [...new Set(members.map((x) => rawOf(x.src.meta)))];
+    const aliases = merged && raws.length > 1 ? raws : undefined;
     const json = JSON.stringify({ ...base, aliases, types } satisfies Complex);
     // 예전 링크(합쳐진 단지 키)도 열리도록 같은 내용을 둔다
     for (const { seq } of members) writeFileSync(join(out, 'apt', `${seq}.json`), json);

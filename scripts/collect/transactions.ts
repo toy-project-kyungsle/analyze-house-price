@@ -1,6 +1,7 @@
 // 시군구 × 계약월 단위로 매매·전월세를 받아 단지·전용면적별로 묶는다.
 
 import type { Client } from './client';
+import { cleanName, hasFloorTag } from './names';
 import type { ComplexMeta, Kind, MonthAgg, RegionStore } from './store';
 import { parseItems, tagValue, type XmlItem } from './xml';
 
@@ -40,7 +41,7 @@ export function normDong(s: string | undefined): string | null {
 
 function touchMeta(store: RegionStore, it: XmlItem, kind: Kind, ym: string): ComplexMeta {
   const seq = it.aptSeq;
-  const m = (store.complexes[seq] ??= { name: it.aptNm, umdNm: it.umdNm });
+  const m = (store.complexes[seq] ??= { name: cleanName(it.aptNm ?? ''), umdNm: it.umdNm });
   // 과거 달을 나중에 채우기도 하고 매매·전세를 동시에 받기도 해서, 더 최근 거래일 때만 덮어쓴다.
   // 같은 달이면 매매를 믿는다. 법정동 코드·본번·부번은 매매 상세에만 있다.
   const newer = !m.lastYm || ym > m.lastYm || (ym === m.lastYm && kind === 'S');
@@ -51,7 +52,11 @@ function touchMeta(store: RegionStore, it: XmlItem, kind: Kind, ym: string): Com
     if (it.landCd) m.landCd = it.landCd;
   }
   if (newer) {
-    if (it.aptNm) m.name = it.aptNm;
+    if (it.aptNm) {
+      m.name = cleanName(it.aptNm);
+      m.rawName = it.aptNm;
+      m.floorTag = hasFloorTag(it.aptNm) || undefined;
+    }
     if (it.umdNm) m.umdNm = it.umdNm;
     if (it.jibun) m.jibun = it.jibun;
     if (it.buildYear) m.year = Number(it.buildYear);

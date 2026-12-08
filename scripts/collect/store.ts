@@ -13,7 +13,12 @@ export type Kind = 'S' | 'J';
 export type MonthAgg = Record<string, Record<string, [number, number]>>;
 
 export interface ComplexMeta {
+  /** 고층/저층을 뺀 이름(names.ts cleanName) */
   name: string;
+  /** API가 준 원래 이름 */
+  rawName?: string;
+  /** 원래 이름에 고층/저층이 붙어 있었는지. 같은 이름의 짝과 무조건 합친다 */
+  floorTag?: boolean;
   umdNm: string;
   /** 법정동 코드 뒤 5자리. 매매 상세에만 있어서 전세로만 알게 된 단지는 비어 있다 */
   umdCd?: string;

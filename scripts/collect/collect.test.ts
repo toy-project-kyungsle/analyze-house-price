@@ -166,6 +166,18 @@ describe('갈라진 단지 묶기', async () => {
   const it = (name: string, year: number, jibun: string, dong = '상계동', code = '11350') => ({ seq: `${name}|${jibun}`, code, meta: { name, umdNm: dong, year, jibun } });
   const together = (...xs: ReturnType<typeof it>[]) => splitGroups(xs).length === 1;
 
+  test('수집할 때 이름에서 고층/저층을 뺀다', async () => {
+    const { cleanName } = await import('./names');
+    expect(cleanName('상계주공2(고층)')).toBe('상계주공2');
+    expect(cleanName('개운저층')).toBe('개운');
+    expect(cleanName('저층주공8')).toBe('주공8');
+    expect(cleanName('샛별한양6(고층1109-4)')).toBe('샛별한양6(1109-4)');
+    expect(cleanName('현대4차저층(51~56동)')).toBe('현대4차(51~56동)');
+    expect(cleanName('고층')).toBe('고층'); // 이름이 비면 그대로
+    const s: RegionStore = { code: '11350', complexes: {}, months: { S: {}, J: {} }, fetched: { S: {}, J: {} } };
+    applyMonth(s, 'S', '202610', [{ aptSeq: '11350-36', aptNm: '상계주공2(고층)', umdNm: '상계동', excluUseAr: '58.01', dealAmount: '60,000' }]);
+    expect(s.complexes['11350-36']).toMatchObject({ name: '상계주공2', rawName: '상계주공2(고층)', floorTag: true });
+  });
   test('꼬리표 떼기', () => {
     expect(stripSplitTags('상계주공2(고층)')).toBe('상계주공2');
     expect(stripSplitTags('개운고층')).toBe('개운');
@@ -183,8 +195,11 @@ describe('갈라진 단지 묶기', async () => {
     expect(together(it('군자주공15(고층)', 1993, '1080'), it('군자주공15(저층)', 1992, '1080'))).toBe(true);
     expect(together(it('개운고층', 1990, '889-1'), it('개운저층', 1988, '889-2'))).toBe(true);
   });
-  test('연도도 본번도 다르면 묶지 않는다', () => {
-    expect(together(it('풍림(저층)', 1994, '385'), it('풍림고층', 1996, '405-1'))).toBe(false);
+  test('둘 다 고층/저층이 붙어 있었으면 연도·본번이 달라도 묶는다', () => {
+    expect(together(it('풍림(저층)', 1994, '385'), it('풍림고층', 1996, '405-1'))).toBe(true);
+  });
+  test('그 밖에는 연도도 본번도 다르면 묶지 않는다', () => {
+    expect(together(it('삼성(101동)', 1985, '10'), it('삼성', 2010, '55'))).toBe(false);
   });
   test('건설사·단지·차수 괄호, 지번뿐인 이름, 다른 동은 묶지 않는다', () => {
     expect(together(it('강촌마을(동아)', 1993, '1'), it('강촌마을(라이프)', 1993, '1'))).toBe(false);
