@@ -78,6 +78,28 @@ export function mergeTypes(types: AptType[]): AptType[] {
   return merged;
 }
 
+/**
+ * 한 단지가 갈라질 때 붙는 괄호 꼬리표: 고층/저층, 동(101동·A동·가동), 지번(894-0).
+ * (동아)·(4단지)·(2차)처럼 건설사·단지·차수를 가리키는 괄호는 실제로 다른 단지라 꼬리표로 보지 않는다.
+ */
+const SPLIT_TAG = /^(고층|저층|[가-힣A-Za-z]?\d*동|\d+(-\d+)*)$/;
+
+/** 갈라짐 꼬리표만 뗀 이름. '상계주공2(고층)' → '상계주공2', '강촌마을(동아)'는 그대로 */
+export const stripSplitTags = (name: string) =>
+  name.replace(/\s*\(([^)]*)\)/g, (all, inner: string) => (SPLIT_TAG.test(inner.trim()) ? '' : all)).trim();
+
+const baseName = (name: string) => stripSplitTags(name).replace(/\s+/g, '');
+
+/**
+ * 실거래가 데이터에서 한 단지가 고층/저층·동·지번 꼬리표로 갈라진 것을 다시 묶는 열쇠.
+ * 같은 시군구·법정동·준공연도에 꼬리표를 뗀 이름이 같으면 같은 단지로 본다.
+ * 이름이 지번뿐이면('(432-904)') 묶지 않는다.
+ */
+export function splitKey(seq: string, code: string, m: Pick<ComplexMeta, 'name' | 'umdNm' | 'year'>): string {
+  const base = baseName(m.name);
+  return base ? `${code}|${m.umdNm}|${m.year ?? ''}|${base}` : seq;
+}
+
 interface Source {
   code: string;
   meta: ComplexMeta;
@@ -116,21 +138,41 @@ export function buildAppData(dataRoot: string, out: string, from = '202101'): nu
     for (const [seq, src] of local) bySeq.set(seq, [...(bySeq.get(seq) ?? []), src]);
   }
 
-  const index: ComplexSummary[] = [];
+  // 단지마다 거래가 가장 많은 지역 하나만 쓴다. 이웃 구 응답에 섞여 온 몇 건은 본 지역 거래와 겹칠 수 있어 더하지 않는다.
+  // 그다음 고층/저층처럼 갈라진 단지를 묶는다.
+  const groups = new Map<string, { seq: string; src: Source }[]>();
   for (const [seq, sources] of bySeq) {
-    // 거래가 가장 많은 지역 하나만 쓴다. 이웃 구 응답에 섞여 온 몇 건은 본 지역 거래와 겹칠 수 있어 더하지 않는다.
     const src = sources.reduce((a, b) => (b.trades > a.trades ? b : a));
-    const types = mergeTypes(
+    const key = splitKey(seq, src.code, src.meta);
+    groups.set(key, [...(groups.get(key) ?? []), { seq, src }]);
+  }
+
+  const index: ComplexSummary[] = [];
+  for (const members of groups.values()) {
+    const lead = members.reduce((a, b) => (b.src.trades > a.src.trades ? b : a));
+    const raw: AptType[] = members.flatMap(({ seq, src }) =>
       [...src.areas].map(([area, t]) => ({ area: Number(area), supply: supply[seq]?.[area]?.v ?? null, S: t.S, J: t.J })),
-    ).filter((t) => countOf(t.S) > 0);
+    );
+    const types = mergeTypes(raw).filter((t) => countOf(t.S) > 0);
     if (!types.length) continue;
 
-    const region = regionOf(src.code);
-    const m = src.meta;
-    const base = { key: seq, name: m.name, sido: region.sido, sigungu: region.sigungu, dong: m.umdNm, jibun: m.jibun, year: m.year ?? null };
-    const complex: Complex = { ...base, types };
-    writeFileSync(join(out, 'apt', `${seq}.json`), JSON.stringify(complex));
-    index.push({ ...base, areas: types.map((t) => t.area) });
+    const region = regionOf(lead.src.code);
+    const m = lead.src.meta;
+    const merged = members.length > 1;
+    const base = {
+      key: lead.seq,
+      name: merged ? stripSplitTags(m.name) : m.name,
+      sido: region.sido,
+      sigungu: region.sigungu,
+      dong: m.umdNm,
+      jibun: m.jibun,
+      year: m.year ?? null,
+    };
+    const aliases = merged ? members.map((x) => x.src.meta.name) : undefined;
+    const json = JSON.stringify({ ...base, aliases, types } satisfies Complex);
+    // 예전 링크(합쳐진 단지 키)도 열리도록 같은 내용을 둔다
+    for (const { seq } of members) writeFileSync(join(out, 'apt', `${seq}.json`), json);
+    index.push({ ...base, areas: types.map((t) => t.area), ...(aliases ? { aliases } : {}) });
   }
 
   index.sort((a, b) => a.name.localeCompare(b.name, 'ko'));

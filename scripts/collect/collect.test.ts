@@ -160,3 +160,19 @@ describe('거르기 규칙 2', () => {
     ]);
   });
 });
+
+test('고층/저층처럼 괄호 꼬리표로 갈라진 단지는 같은 열쇠, 1·2단지는 다른 열쇠', async () => {
+  const { splitKey } = await import('./build');
+  const k = (name: string, year = 1987, dong = '상계동') => splitKey('x-' + name, '11350', { name, umdNm: dong, year });
+  expect(k('상계주공2(고층)')).toBe(k('상계주공2(저층)'));
+  expect(k('상계주공2(고층)')).not.toBe(k('상계주공3(고층)'));
+  expect(k('상계주공2(고층)')).not.toBe(k('상계주공2(저층)', 1988));
+  expect(k('(432-904)')).not.toBe(k('(432-905)'));
+  // 동·지번 꼬리표는 같은 단지
+  expect(k('가나3차(101동)')).toBe(k('가나3차(102동)'));
+  expect(k('강서센트레빌3차(894-0)')).toBe(k('강서센트레빌3차'));
+  // 건설사·단지·차수 괄호는 다른 단지
+  expect(k('강촌마을(동아)')).not.toBe(k('강촌마을(라이프)'));
+  expect(k('강남마을자연앤(4단지)')).not.toBe(k('강남마을자연앤(6단지)'));
+  expect(k('간석리페(1차)도시형생활주택')).not.toBe(k('간석리페(2차)도시형생활주택'));
+});

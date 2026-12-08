@@ -1626,21 +1626,11 @@ mark {
   }
 }
 
-/* 같은 단지의 다른 이름 · 평형 더보기 */
-.complex-siblings {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin-top: 10px;
+/* 합친 단지 이름 · 평형 더보기 */
+.complex-aliases {
+  margin-top: 8px;
   color: var(--text-3);
   font-size: 13px;
-}
-.chip--sm {
-  height: 28px;
-  padding: 0 11px;
-  font-size: 13px;
-  text-decoration: none;
 }
 .area--more {
   min-width: 96px;

@@ -26,6 +26,8 @@ export interface ComplexSummary {
   jibun?: string;
   year: number | null;
   areas: number[];
+  /** 합쳐진 원래 이름들(예 상계주공2(고층)·상계주공2(저층)). 이 이름으로도 검색된다 */
+  aliases?: string[];
 }
 
 export interface Complex extends Omit<ComplexSummary, 'areas'> {

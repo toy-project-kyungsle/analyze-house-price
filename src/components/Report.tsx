@@ -5,8 +5,8 @@ import { getApt } from '../api';
 import { areaInfo, complexRatio } from '../lib/area';
 import { analyze, busiestType, PICK_RADIUS, pointAt } from '../lib/logic';
 import { ymLabel } from '../lib/month';
-import type { Complex, ComplexSummary, DataIndex, YM } from '../lib/types';
-import { formatHash, navigate, type Route } from '../route';
+import type { Complex, DataIndex, YM } from '../lib/types';
+import { navigate, type Route } from '../route';
 import { toast } from '../toast';
 import { AreaPicker } from './AreaPicker';
 import { Icon, Marker } from './Icon';
@@ -64,28 +64,12 @@ function ReportSkeleton() {
   );
 }
 
-/** 이름에서 (고층)·(저층) 같은 괄호와 띄어쓰기를 뺀 것 */
-const baseName = (name: string) => name.replace(/\(.*?\)/g, '').replace(/\s+/g, '');
-
-/**
- * 같은 동·같은 준공연도에 괄호를 뺀 이름이 같은 단지. 실거래가 데이터에서 고층/저층 등으로 갈라져 있다.
- * 가격대가 달라 합치지 않고 서로 오갈 수 있게만 한다.
- */
-function siblingsOf(complex: Complex, index: DataIndex | null): ComplexSummary[] {
-  if (!index) return [];
-  const b = baseName(complex.name);
-  return index.complexes.filter(
-    (c) => c.key !== complex.key && c.sigungu === complex.sigungu && c.dong === complex.dong && c.year === complex.year && baseName(c.name) === b,
-  );
-}
-
 function ReportBody({ complex, route, index }: { complex: Complex; route: Route; index: DataIndex | null }) {
   const type = complex.types.find((t) => String(t.area) === route.area) ?? busiestType(complex.types)!;
   const picks = useMemo(() => ({ peak: route.peak, trough: route.trough }), [route.peak, route.trough]);
   const nowYm = index?.updatedAt.replace(/-/g, '').slice(0, 6);
   const analysis = useMemo(() => analyze(type, { picks, nowYm }), [type, picks, nowYm]);
   const info = areaInfo(type.area, type.supply, complexRatio(complex.types));
-  const siblings = useMemo(() => siblingsOf(complex, index), [complex, index]);
   const tiny = complex.types.every((t) => t.area < 30);
 
   const [picking, setPicking] = useState<Picking>(null);
@@ -148,15 +132,8 @@ function ReportBody({ complex, route, index }: { complex: Complex; route: Route;
             {complex.year && <span>{complex.year}년 준공</span>}
             <span>평형 {complex.types.length}개</span>
           </p>
-          {siblings.length > 0 && (
-            <p className="complex-siblings">
-              <span>같은 단지의 다른 이름</span>
-              {siblings.map((c) => (
-                <a key={c.key} className="chip chip--sm" href={formatHash({ key: c.key })}>
-                  {c.name}
-                </a>
-              ))}
-            </p>
+          {complex.aliases && (
+            <p className="complex-aliases">실거래가에 {complex.aliases.join(' · ')}로 나뉘어 있던 것을 합쳤어요</p>
           )}
         </div>
         <button className="btn btn-ghost btn-sm" type="button" onClick={copyLink}>
