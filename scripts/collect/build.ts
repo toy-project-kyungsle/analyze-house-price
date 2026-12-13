@@ -8,7 +8,7 @@ import type { AptType, Complex, ComplexSummary, DataIndex, Series } from '../../
 import { kstDate } from './client';
 import { regionOf } from './regions';
 import { cleanName, hasFloorTag } from './names';
-import { DataDir, type ComplexMeta } from './store';
+import { DataDir, type ComplexMeta, type HouseholdsStore, type TransitStore } from './store';
 
 const countOf = (s: Series) => Object.values(s).reduce((acc, v) => acc + v[1], 0);
 
@@ -152,9 +152,38 @@ interface Source {
   trades: number;
 }
 
+/**
+ * 묶인 단지의 세대수. 건축물대장은 지번(대지)마다 세므로 지번이 다른 것끼리만 더한다
+ * (고층/저층처럼 같은 지번이면 같은 대장이라 한 번만 센다).
+ */
+export function householdsOf(
+  members: { seq: string; src: { meta: Pick<ComplexMeta, 'jibun'> } }[],
+  store: HouseholdsStore,
+): number | undefined {
+  const byLot = new Map<string, number>();
+  for (const { seq, src } of members) {
+    const v = store[seq]?.v;
+    if (v) byLot.set(src.meta.jibun ?? seq, v);
+  }
+  return byLot.size ? [...byLot.values()].reduce((a, b) => a + b, 0) : undefined;
+}
+
+/** 대표 단지부터 잰 교통 시간을 쓴다. 못 잰 곳(null)은 빼서 화면에서 직접 쓰게 한다 */
+function transitOf(lead: string, seqs: string[], store: TransitStore): Complex['transit'] {
+  const e = [lead, ...seqs].map((s) => store[s]).find((x) => x && (x.gangnam ?? x.yeouido ?? x.cityHall) !== null);
+  if (!e) return undefined;
+  const out: NonNullable<Complex['transit']> = {};
+  if (e.gangnam !== null) out.gangnam = e.gangnam;
+  if (e.yeouido !== null) out.yeouido = e.yeouido;
+  if (e.cityHall !== null) out.cityHall = e.cityHall;
+  return out;
+}
+
 export function buildAppData(dataRoot: string, out: string, from = '202101'): number {
   const dir = new DataDir(dataRoot);
   const supply = dir.loadSupply();
+  const households = dir.loadHouseholds();
+  const transit = dir.loadTransit();
   rmSync(out, { recursive: true, force: true });
   mkdirSync(join(out, 'apt'), { recursive: true });
 
@@ -214,7 +243,13 @@ export function buildAppData(dataRoot: string, out: string, from = '202101'): nu
     };
     const raws = [...new Set(members.map((x) => rawOf(x.src.meta)))];
     const aliases = merged && raws.length > 1 ? raws : undefined;
-    const json = JSON.stringify({ ...base, aliases, types } satisfies Complex);
+    const json = JSON.stringify({
+      ...base,
+      aliases,
+      types,
+      households: householdsOf(members, households),
+      transit: transitOf(lead.seq, seqs, transit),
+    } satisfies Complex);
     // 예전 링크(합쳐진 단지 키)도 열리도록 같은 내용을 둔다
     for (const { seq } of members) writeFileSync(join(out, 'apt', `${seq}.json`), json);
     index.push({ ...base, areas: types.map((t) => t.area), ...(aliases ? { aliases } : {}) });

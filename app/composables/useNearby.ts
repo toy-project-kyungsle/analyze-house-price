@@ -2,12 +2,19 @@
 //   1. 지번 주소로 좌표를 찾고, 안 되면 '동 + 단지명'으로 아파트를 검색한다
 //   2. 그 좌표에서 1km 안 백화점·대형마트, 가장 가까운 중학교를 찾는다
 // 키가 없으면 아무것도 하지 않는다(status 'off'). 보고서는 그래도 손으로 채울 수 있다.
+//
+// 카카오 호출을 아끼려고:
+//   - 찾은 결과는 단지마다 30일 동안 브라우저에 저장해 두고, 다시 열면 검색하지 않는다
+//   - 브라우저 한 곳에서 너무 자주 열면 잠시 지도를 띄우지 않는다(kakaoGuard)
 
 import {
   departmentStores, ENVIRONMENT_RADIUS_M, marts, nearestMiddleSchool, type KakaoPlace, type NearbyPlace,
 } from '#shared/report/nearby';
 import type { Complex } from '#shared/types';
+import { waitLabel } from '#shared/ratelimit';
 import { kakaoKey, loadKakao, searchPromise, type KakaoMaps } from './kakao';
+import { takeKakaoUse } from './kakaoGuard';
+import { storage } from './storage';
 
 export interface Coord {
   lat: number;
@@ -24,6 +31,7 @@ export type NearbyState =
   | { status: 'off' }
   | { status: 'loading' }
   | { status: 'error'; message: string }
+  | { status: 'limited'; message: string }
   | { status: 'ready'; maps: KakaoMaps; center: Coord; found: NearbyFound };
 
 async function locate(maps: KakaoMaps, complex: Complex): Promise<Coord | null> {
@@ -56,17 +64,44 @@ async function findAround(maps: KakaoMaps, center: Coord): Promise<NearbyFound> 
   return { departmentStores: departmentStores(stores), marts: marts(bigMarts), school: nearestMiddleSchool(schools) };
 }
 
+const CACHE_DAYS = 30;
+const cacheKey = (aptKey: string) => `nearby:${aptKey}`;
+
+interface Cached {
+  at: number;
+  center: Coord;
+  found: NearbyFound;
+}
+
+function readCache(aptKey: string): Cached | null {
+  const c = storage.get(cacheKey(aptKey)) as Partial<Cached> | null;
+  const fresh = c && typeof c.at === 'number' && Date.now() - c.at < CACHE_DAYS * 86_400_000;
+  return fresh && c.center && c.found ? (c as Cached) : null;
+}
+
 export function useNearby(complex: Complex): Readonly<Ref<NearbyState>> {
   const key = kakaoKey();
   const state = ref<NearbyState>(key ? { status: 'loading' } : { status: 'off' });
 
   onMounted(async () => {
     if (!key) return;
+    const wait = takeKakaoUse();
+    if (wait !== null) {
+      state.value = {
+        status: 'limited',
+        message: `카카오맵을 짧은 시간에 너무 많이 불러서 잠시 쉬어요. ${waitLabel(wait)} 뒤에 다시 열어 주세요`,
+      };
+      return;
+    }
     try {
       const maps = await loadKakao(key);
+      const cached = readCache(complex.key);
+      if (cached) return void (state.value = { status: 'ready', maps: markRaw(maps), ...cached });
       const center = await locate(maps, complex);
       if (!center) return void (state.value = { status: 'error', message: '카카오맵에서 단지 위치를 찾지 못했어요' });
-      state.value = { status: 'ready', maps: markRaw(maps), center, found: await findAround(maps, center) };
+      const found = await findAround(maps, center);
+      storage.set(cacheKey(complex.key), { at: Date.now(), center, found } satisfies Cached);
+      state.value = { status: 'ready', maps: markRaw(maps), center, found };
     } catch (e) {
       state.value = { status: 'error', message: (e as Error).message };
     }

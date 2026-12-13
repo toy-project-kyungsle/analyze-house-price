@@ -5,13 +5,13 @@ import { reportText } from '#shared/report/export';
 defineProps<{ updatedAt: string }>();
 const emit = defineEmits<{ reset: [] }>();
 
-const { draft, view } = useReport();
+const { filled, view } = useReport();
 const toast = useToast();
 const confirming = ref(false);
 
 async function copyText() {
   try {
-    await navigator.clipboard.writeText(reportText(view.value, draft.value));
+    await navigator.clipboard.writeText(reportText(view.value, filled.value));
     toast.show('보고서 글을 복사했어요. 과제 게시판에 붙여 넣으세요');
   } catch {
     toast.show('복사하지 못했어요. 브라우저 권한을 확인해 주세요');

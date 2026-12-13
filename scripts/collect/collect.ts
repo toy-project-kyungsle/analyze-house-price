@@ -4,7 +4,7 @@
 //   npm run collect -- --regions 11230 --from 202401 --dry-run
 //
 // 매매·전월세는 한도가 따로라 각자 동시에 진행한다. 받을 달의 순서는 plan.ts에 있고,
-// 그다음 공급면적을 거래 많은 단지부터 찾는다.
+// 그다음 세대수와 공급면적을 거래 많은 단지부터 찾는다(둘 다 건축물대장이라 한도를 함께 쓴다).
 //
 // 중간에 멈춰도(한도 초과, Ctrl+C) 받은 데까지는 저장되고 다음 실행에서 이어 받는다.
 
@@ -13,7 +13,8 @@ import { Budget, Client, KeyRejected, kstDate, pool, QuotaExceeded, type ApiName
 import { loadKey, parseArgs, ROOT } from './cli';
 import { plan, type Task } from './plan';
 import { resolveRegions } from './regions';
-import { DataDir, type Kind, type RegionStore } from './store';
+import { DataDir, tradesBySeq, type Kind, type RegionStore } from './store';
+import { lookupHouseholds } from './households';
 import { lookupSupply } from './supply';
 import { applyMonth, fetchMonth } from './transactions';
 
@@ -89,13 +90,58 @@ async function main() {
   await Promise.all([runKind('S'), runKind('J')]);
   saveAll();
 
-  if (!args['skip-supply']) await collectSupply(client, dataDir, [...stores.values()], stopped, concurrency);
+  if (!args['skip-supply']) {
+    await collectHouseholds(client, dataDir, [...stores.values()], stopped, concurrency);
+    await collectSupply(client, dataDir, [...stores.values()], stopped, concurrency);
+  }
 
   clearInterval(saver);
   saveAll();
   console.log(`오늘 쓴 호출: 매매 ${budget.used('trade')} · 전월세 ${budget.used('rent')} · 건축물대장 ${budget.used('bld')}`);
   console.log(`요청 간격(ms): 매매 ${client.intervalOf('trade')} · 전월세 ${client.intervalOf('rent')} · 건축물대장 ${client.intervalOf('bld')}`);
   if (fatal) throw fatal;
+}
+
+/** 세대수가 없는 단지를 거래 많은 단지부터 찾는다. 못 찾은 단지는 30일 뒤에 다시 본다. */
+async function collectHouseholds(client: Client, dataDir: DataDir, stores: RegionStore[], stopped: Set<ApiName>, concurrency: number) {
+  const households = dataDir.loadHouseholds();
+  const jobs = stores
+    .flatMap((store) =>
+      [...tradesBySeq(store)]
+        .filter(([seq]) => {
+          const e = households[seq];
+          return !e || (e.v === null && daysSince(e.at) > 30);
+        })
+        .map(([seq, trades]) => ({ store, seq, trades })),
+    )
+    .sort((a, b) => b.trades - a.trades);
+  if (!jobs.length || stopped.has('bld')) return;
+  console.log(`세대수: 단지 ${jobs.length}곳 (남은 예산 ${client.budget.left('bld')})`);
+
+  const today = kstDate();
+  let done = 0;
+  let found = 0;
+  await pool(
+    jobs,
+    concurrency,
+    async (j) => {
+      try {
+        const v = await lookupHouseholds(client, j.store.code, j.store.complexes[j.seq]);
+        households[j.seq] = { v, at: today };
+        if (v) found++;
+        if (++done % 100 === 0) {
+          dataDir.saveHouseholds(households);
+          console.log(`  세대수 ${done}/${jobs.length} (예산 ${client.budget.left('bld')} 남음)`);
+        }
+      } catch (e) {
+        if (e instanceof QuotaExceeded || e instanceof KeyRejected) stopped.add('bld');
+        else console.warn(`  ! 세대수 ${j.seq}: ${(e as Error).message}`);
+      }
+    },
+    () => stopped.has('bld'),
+  );
+  dataDir.saveHouseholds(households);
+  console.log(`세대수: 단지 ${done}곳 조회, ${found}곳 찾음`);
 }
 
 /** 공급면적이 없는 평형을 거래 많은 단지부터 찾는다. 못 찾은 평형은 30일 뒤에 다시 본다. */

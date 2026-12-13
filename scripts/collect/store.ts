@@ -3,6 +3,8 @@
 //
 //   data/regions/<LAWD_CD>.json   단지 정보 + 월별·단지별·면적별 [합계, 건수]
 //   data/supply.json              단지·전용면적별 공급면적(건축물대장)
+//   data/households.json          단지별 세대수(건축물대장 총괄표제부)
+//   data/transit.json             단지별 업무지구까지 대중교통 시간(카카오)
 //   data/usage.json               오늘 API별 호출 수
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -51,6 +53,22 @@ export interface SupplyEntry {
 }
 export type SupplyStore = Record<string, Record<string, SupplyEntry>>;
 
+export interface HouseholdsEntry {
+  /** 세대수. 찾지 못하면 null */
+  v: number | null;
+  at: string;
+}
+export type HouseholdsStore = Record<string, HouseholdsEntry>;
+
+export interface TransitEntry {
+  /** 분. 경로를 못 찾은 곳은 null */
+  gangnam: number | null;
+  yeouido: number | null;
+  cityHall: number | null;
+  at: string;
+}
+export type TransitStore = Record<string, TransitEntry>;
+
 export class DataDir {
   constructor(readonly root: string) {
     mkdirSync(join(root, 'regions'), { recursive: true });
@@ -84,6 +102,38 @@ export class DataDir {
   saveSupply(s: SupplyStore) {
     writeFileSync(join(this.root, 'supply.json'), JSON.stringify(s));
   }
+
+  private loadJson<T>(name: string): T | Record<string, never> {
+    const file = join(this.root, name);
+    return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {};
+  }
+
+  loadHouseholds(): HouseholdsStore {
+    return this.loadJson<HouseholdsStore>('households.json');
+  }
+
+  saveHouseholds(s: HouseholdsStore) {
+    writeFileSync(join(this.root, 'households.json'), JSON.stringify(s));
+  }
+
+  loadTransit(): TransitStore {
+    return this.loadJson<TransitStore>('transit.json');
+  }
+
+  saveTransit(s: TransitStore) {
+    writeFileSync(join(this.root, 'transit.json'), JSON.stringify(s));
+  }
+}
+
+/** 단지별 매매 건수(최근 데이터 전체). 건축물대장·길찾기를 거래 많은 단지부터 하려고 쓴다 */
+export function tradesBySeq(store: RegionStore): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const agg of Object.values(store.months.S)) {
+    for (const [seq, byArea] of Object.entries(agg)) {
+      for (const [, n] of Object.values(byArea)) out.set(seq, (out.get(seq) ?? 0) + n);
+    }
+  }
+  return out;
 }
 
 export const hasData = (root: string) => existsSync(join(root, 'regions')) && readdirSync(join(root, 'regions')).length > 0;

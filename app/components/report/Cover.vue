@@ -1,6 +1,6 @@
-<!-- 보고서 제목과 1) 단지 정보. 연식·위치는 실거래가에서, 세대수는 직접 넣는다. -->
+<!-- 보고서 제목과 1) 단지 정보. 연식·위치는 실거래가에서, 세대수는 건축물대장에서 채운다(고쳐 쓸 수 있다). -->
 <script setup lang="ts">
-const { draft, view, nearby } = useReport();
+const { draft, defaults, view, nearby } = useReport();
 const complex = computed(() => view.value.complex);
 const address = computed(() => {
   const c = complex.value;
@@ -29,7 +29,14 @@ const mapUrl = computed(() => `https://map.kakao.com/?q=${encodeURIComponent(`${
       <div>
         <dt>세대수</dt>
         <dd class="field">
-          <FormNumberField v-model="draft.complex.households" label="세대수" unit="세대" placeholder="예) 319" />
+          <FormNumberField
+            v-model="draft.complex.households"
+            label="세대수"
+            unit="세대"
+            placeholder="예) 319"
+            :auto="defaults.households"
+            auto-source="건축물대장"
+          />
         </dd>
       </div>
       <div>
@@ -49,10 +56,12 @@ const mapUrl = computed(() => `https://map.kakao.com/?q=${encodeURIComponent(`${
       :places="[...nearby.found.departmentStores, ...nearby.found.marts]"
     />
     <p v-else-if="nearby.status === 'loading'" class="map map--empty muted">지도를 불러오는 중…</p>
-    <p v-else-if="nearby.status === 'error'" class="hint muted no-print">지도: {{ nearby.message }}</p>
+    <p v-else-if="nearby.status === 'error' || nearby.status === 'limited'" class="hint muted no-print">
+      지도: {{ nearby.message }}
+    </p>
 
     <p class="hint no-print muted">
-      세대수는 네이버 부동산이나 호갱노노 단지 정보에서 확인할 수 있어요.
+      <template v-if="defaults.households === undefined">세대수는 네이버 부동산이나 호갱노노 단지 정보에서 확인할 수 있어요.</template>
       <template v-if="nearby.status === 'ready'">점선 원이 환경 평가 기준인 반경 1km예요.</template>
       <template v-else>위치 지도는 화면 캡처(윈도우 Win+Shift+S, 맥 Shift+Cmd+4)로 붙여 넣으세요.</template>
     </p>

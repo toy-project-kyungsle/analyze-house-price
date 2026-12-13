@@ -178,3 +178,41 @@ describe('보고서 값', () => {
     expect(out).toContain('● 환금성 (팔고 싶을 때 팔 수 있는가) : (작성 전)');
   });
 });
+
+describe('기본값 채우기', () => {
+  test('빈 칸만 기본값으로 채우고, 사람이 적은 값은 그대로 둔다', async () => {
+    const { withDefaults } = await import('./defaults');
+    const { emptyDraft } = await import('./draft');
+    const d = emptyDraft();
+    d.location.transit.gangnam = 40;
+    d.location.environment.marts = '없음';
+    const filled = withDefaults(d, {
+      households: 319,
+      transit: { gangnam: 49, yeouido: 45 },
+      schoolName: '동대문중학교',
+      departmentStores: '롯데백화점 청량리점',
+      marts: '롯데마트 청량리점',
+    });
+    expect(filled.complex.households).toBe(319);
+    expect(filled.location.transit).toEqual({ gangnam: 40, yeouido: 45, cityHall: null });
+    expect(filled.location.school.name).toBe('동대문중학교');
+    expect(filled.location.environment).toEqual({ departmentStores: '롯데백화점 청량리점', marts: '없음' });
+    expect(d.complex.households).toBeNull();
+  });
+});
+
+describe('투자 결론 글', () => {
+  test('항목마다 O/X와 한 줄 이유를 함께 쓴다', async () => {
+    const { reportText } = await import('./export');
+    const { buildReport } = await import('./report');
+    const { emptyDraft } = await import('./draft');
+    const d = emptyDraft();
+    d.conclusion.checks.liquidity = 'O';
+    d.conclusion.notes.liquidity = '1,000세대 이상 대단지';
+    d.conclusion.notes.risk = '입주물량 확인 필요';
+    const text = reportText(buildReport(complex, d), d);
+    expect(text).toContain('● 환금성 (팔고 싶을 때 팔 수 있는가) : O, 1,000세대 이상 대단지');
+    expect(text).toContain('● 리스크 대비 (역전세 대비가 가능한가) : 입주물량 확인 필요');
+    expect(text).not.toContain('작성하면서 느낀점');
+  });
+});

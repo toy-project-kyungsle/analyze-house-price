@@ -130,8 +130,9 @@ export class Client {
     return Math.round(this.gate[api].interval);
   }
 
-  async get(api: ApiName, params: Record<string, string>): Promise<string> {
-    const url = `${HOST}${APIS[api]}?${new URLSearchParams({ serviceKey: this.key, ...params })}`;
+  /** @param path 같은 서비스의 다른 오퍼레이션(예 건축물대장 총괄표제부). 한도는 api 것을 함께 쓴다 */
+  async get(api: ApiName, params: Record<string, string>, path: string = APIS[api]): Promise<string> {
+    const url = `${HOST}${path}?${new URLSearchParams({ serviceKey: this.key, ...params })}`;
     let lastError = '';
     let throttled = 0;
     for (let attempt = 0; attempt < RETRIES; attempt++) {

@@ -50,8 +50,9 @@ export interface ReportDraft {
   };
   conclusion: {
     checks: Record<CheckKey, Ox>;
+    /** 항목마다 O/X를 고른 이유 한 줄 */
+    notes: Record<CheckKey, string>;
     decision: string;
-    reflection: string;
   };
 }
 
@@ -78,8 +79,8 @@ export function emptyDraft(): ReportDraft {
     },
     conclusion: {
       checks: { value: null, liquidity: null, returns: null, principal: null, risk: null },
+      notes: { value: '', liquidity: '', returns: '', principal: '', risk: '' },
       decision: '',
-      reflection: '',
     },
   };
 }
@@ -121,6 +122,7 @@ export function restoreDraft(saved: unknown): ReportDraft {
   const loan = obj(returns.loan);
   const conclusion = obj(root.conclusion);
   const checks = obj(conclusion.checks);
+  const notes = obj(conclusion.notes);
 
   return {
     version: DRAFT_VERSION,
@@ -157,8 +159,14 @@ export function restoreDraft(saved: unknown): ReportDraft {
         principal: ox(checks.principal),
         risk: ox(checks.risk),
       },
+      notes: {
+        value: str(notes.value),
+        liquidity: str(notes.liquidity),
+        returns: str(notes.returns),
+        principal: str(notes.principal),
+        risk: str(notes.risk),
+      },
       decision: str(conclusion.decision),
-      reflection: str(conclusion.reflection),
     },
   };
 }

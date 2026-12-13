@@ -19,7 +19,8 @@ onMounted(() => {
   if (!el.value) return;
   const { maps } = props;
   const center = new maps.LatLng(props.center.lat, props.center.lng);
-  const map = new maps.Map(el.value, { center, level: 5 });
+  // 6레벨이면 반경 1km 원이 지도 안에 들어온다
+  const map = new maps.Map(el.value, { center, level: 6 });
   new maps.Circle({
     center,
     radius: ENVIRONMENT_RADIUS_M,

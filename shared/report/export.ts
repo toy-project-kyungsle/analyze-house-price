@@ -78,11 +78,12 @@ export function reportText(view: ReportView, draft: ReportDraft): string {
     'PART3. 투자 결론 (3주차)',
     '',
     '1) 투자 결론 (각 항목별 평가)',
-    ...CHECKS.map((c) => `● ${c.title} (${c.question}) : ${draft.conclusion.checks[c.key] ?? TODO}`),
+    ...CHECKS.map((c) => {
+      const { checks, notes } = draft.conclusion;
+      return `● ${c.title} (${c.question}) : ${joinFilled(checks[c.key] ?? '', notes[c.key].trim())}`;
+    }),
     '',
     `2) 나의 투자 결론(매수 여부) : ${text(draft.conclusion.decision)}`,
-    '',
-    `3) 작성하면서 느낀점 : ${text(draft.conclusion.reflection)}`,
   ];
   return lines.join('\n');
 }

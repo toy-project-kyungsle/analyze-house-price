@@ -32,6 +32,10 @@ export interface ComplexSummary {
 
 export interface Complex extends Omit<ComplexSummary, 'areas'> {
   types: AptType[];
+  /** 건축물대장 총괄표제부 세대수. 못 찾았으면 없다 */
+  households?: number;
+  /** 카카오 대중교통 길찾기로 잰 가장 빠른 경로(분). 아직 재지 않았으면 없다 */
+  transit?: { gangnam?: number; yeouido?: number; cityHall?: number };
 }
 
 export interface DataIndex {

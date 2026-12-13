@@ -1,5 +1,5 @@
 <!--
-  PART3 투자 결론(3주차). 다섯 가지 항목을 O/X로 평가하고 매수 여부를 적는다.
+  PART3 투자 결론(3주차). 다섯 가지 항목마다 O/X와 이유 한 줄을 적고, 마지막에 매수 여부를 적는다.
   판단은 사용자가 하고, 앞에서 채운 값 중 판단에 쓸 만한 것(세대수, 수익률, 전세가율)을 옆에 짚어 준다.
 -->
 <script setup lang="ts">
@@ -7,12 +7,12 @@ import { pct, ratio } from '#shared/format';
 import { CHECKS, suggestLiquidity } from '#shared/report/checks';
 import type { CheckKey } from '#shared/report/draft';
 
-const { draft, view } = useReport();
+const { draft, filled, view } = useReport();
 
 /** 항목마다 앞에서 채운 값으로 판단 근거를 한 줄 보여 준다 */
 const evidence = computed<Partial<Record<CheckKey, string>>>(() => {
   const out: Partial<Record<CheckKey, string>> = {};
-  const households = draft.value.complex.households;
+  const households = filled.value.complex.households;
   const suggested = suggestLiquidity(households);
   if (suggested) out.liquidity = `${households!.toLocaleString()}세대 → 세대수 기준 ${suggested}`;
 
@@ -35,6 +35,12 @@ const evidence = computed<Partial<Record<CheckKey, string>>>(() => {
           <p class="title">{{ c.title }} <span class="muted">({{ c.question }})</span></p>
           <p class="guide muted no-print">{{ c.guide }}</p>
           <p v-if="evidence[c.key]" class="evidence">{{ evidence[c.key] }}</p>
+          <input
+            v-model="draft.conclusion.notes[c.key]"
+            class="input note"
+            :aria-label="`${c.title} 평가 이유`"
+            placeholder="이렇게 판단한 이유 한 줄"
+          />
         </div>
         <FormOxToggle v-model="draft.conclusion.checks[c.key]" :label="c.title" />
       </li>
@@ -45,7 +51,6 @@ const evidence = computed<Partial<Record<CheckKey, string>>>(() => {
       label="나의 투자 결론(매수 여부)"
       placeholder="예) 주요 업무지구까지 1시간 안쪽으로 입지가 좋고 수요가 충분해 환금성도 문제없어 보여 투자 가능하다고 판단한다."
     />
-    <FormNote v-model="draft.conclusion.reflection" label="작성하면서 느낀점" />
   </ReportPart>
 </template>
 
@@ -68,6 +73,15 @@ const evidence = computed<Partial<Record<CheckKey, string>>>(() => {
 
 .check:first-child {
   padding-top: 0;
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+}
+
+.note {
+  margin-top: 8px;
 }
 
 .title {

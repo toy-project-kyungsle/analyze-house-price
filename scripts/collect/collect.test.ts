@@ -208,3 +208,39 @@ describe('갈라진 단지 묶기', async () => {
     expect(together(it('삼성', 1990, '1'), it('삼성', 1990, '1', '중계동'))).toBe(false);
   });
 });
+
+describe('세대수', async () => {
+  const { recapHouseholds, titleHouseholds, itemsOf } = await import('./households');
+  const { householdsOf } = await import('./build');
+  test('총괄표제부 세대수를 쓴다', () => {
+    expect(recapHouseholds([{ hhldCnt: 1006 }])).toBe(1006);
+    expect(recapHouseholds([{ hhldCnt: '0' }])).toBeNull();
+  });
+  test('표제부는 공동주택 건물만 더한다', () => {
+    const rows = [
+      { mainPurpsCdNm: '공동주택', hhldCnt: 120 },
+      { mainPurpsCdNm: '공동주택', hhldCnt: '98' },
+      { mainPurpsCdNm: '제2종근린생활시설', hhldCnt: 0 },
+    ];
+    expect(titleHouseholds(rows)).toBe(218);
+  });
+  test('응답 item이 하나면 객체, 없으면 빈 값으로 온다', () => {
+    expect(itemsOf(JSON.stringify({ response: { body: { items: { item: { hhldCnt: 3 } } } } }))).toEqual([{ hhldCnt: 3 }]);
+    expect(itemsOf(JSON.stringify({ response: { body: { items: '' } } }))).toEqual([]);
+  });
+  test('묶인 단지는 지번이 다른 것만 더한다', () => {
+    const at = '2026-12-13';
+    const store = { a: { v: 300, at }, b: { v: 300, at }, c: { v: 120, at } };
+    const m = (seq: string, jibun: string) => ({ seq, src: { meta: { jibun } } });
+    expect(householdsOf([m('a', '740'), m('b', '740'), m('c', '741')], store)).toBe(420);
+    expect(householdsOf([m('x', '1')], store)).toBeUndefined();
+  });
+});
+
+describe('교통 시간', async () => {
+  const { fastestMinutes } = await import('./transit');
+  test('경로 중 가장 짧은 시간(초)을 분으로', () => {
+    expect(fastestMinutes({ status: 'OK', routes: [{ properties: { totalTime: 2950 } }, { properties: { totalTime: 2700 } }] })).toBe(45);
+    expect(fastestMinutes({ status: 'NO_RESULTS' })).toBeNull();
+  });
+});

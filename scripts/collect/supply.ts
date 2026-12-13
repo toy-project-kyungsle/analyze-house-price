@@ -5,6 +5,7 @@
 // 그 평형이 거래된 동만 조회하고, 첫 페이지에서 같은 전용면적 호를 찾으면 멈춘다.
 
 import type { Client } from './client';
+import { itemsOf, lotParams } from './households';
 import type { ComplexMeta } from './store';
 
 interface Row {
@@ -57,20 +58,8 @@ export function matchSupply(rows: Row[], area: number): number | null {
 }
 
 async function fetchRows(client: Client, meta: ComplexMeta, sgg: string, dongNm?: string): Promise<Row[]> {
-  const body = await client.get('bld', {
-    sigunguCd: sgg,
-    bjdongCd: meta.umdCd!,
-    platGbCd: meta.landCd === '2' ? '1' : '0', // 실거래 landCd 1 대지 · 2 산 → 대장 0 대지 · 1 산
-    bun: (meta.bonbun ?? '').padStart(4, '0'),
-    ji: (meta.bubun ?? '').padStart(4, '0'),
-    numOfRows: '100',
-    pageNo: '1',
-    _type: 'json',
-    ...(dongNm ? { dongNm } : {}),
-  });
-  const items = JSON.parse(body)?.response?.body?.items;
-  const item = items && typeof items === 'object' ? items.item : null;
-  return Array.isArray(item) ? item : item ? [item] : [];
+  const body = await client.get('bld', { ...lotParams(sgg, meta)!, ...(dongNm ? { dongNm } : {}) });
+  return itemsOf<Row>(body);
 }
 
 /**
