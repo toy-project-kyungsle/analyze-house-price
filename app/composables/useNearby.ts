@@ -56,8 +56,12 @@ async function findAround(maps: KakaoMaps, center: Coord): Promise<NearbyFound> 
   const location = new maps.LatLng(center.lat, center.lng);
   const near = { location, radius: ENVIRONMENT_RADIUS_M, sort: maps.services.SortBy.DISTANCE };
   const [stores, bigMarts, schools] = await Promise.all([
+    // 가까운 순으로 찾으면 '○○그릇백화점' 같은 가게가 앞을 다 채워서(동대문 일대는 45곳이 넘는다),
+    // 진짜 백화점이 앞에 오는 정확도순으로 찾고 거리는 아래에서 거른다.
     // 1km 밖 가장 가까운 백화점도 알려 주려고 2km까지 찾고, 칸에는 1km 안만 넣는다
-    searchPages(maps, (done) => places.keywordSearch('백화점', done, { ...near, radius: 2000 })),
+    searchPages(maps, (done) =>
+      places.keywordSearch('백화점', done, { location, radius: 2000, sort: maps.services.SortBy.ACCURACY }),
+    ),
     searchPages(maps, (done) => places.categorySearch('MT1', done, near)),
     // 중학교가 1km 밖일 수도 있어 반경을 넓혀 가장 가까운 곳을 찾는다
     searchPromise<KakaoPlace>(maps, (done) =>
@@ -74,7 +78,7 @@ async function findAround(maps: KakaoMaps, center: Coord): Promise<NearbyFound> 
 
 const CACHE_DAYS = 30;
 // 찾는 방법이 바뀌면 버전을 올려 예전에 저장한 결과를 버린다
-const cacheKey = (aptKey: string) => `nearby:v3:${aptKey}`;
+const cacheKey = (aptKey: string) => `nearby:v4:${aptKey}`;
 
 interface Cached {
   at: number;
