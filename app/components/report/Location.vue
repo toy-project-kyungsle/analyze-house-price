@@ -31,11 +31,21 @@ const kakaoSearch = (q: string) => `https://map.kakao.com/?q=${encodeURIComponen
       <label class="row">
         <span>{{ complex.sigungu }} 종사자수</span>
         <span class="field">
-          <FormNumberField v-model="loc.workers" :label="`${complex.sigungu} 종사자수`" unit="명" placeholder="예) 146,383" />
+          <FormNumberField
+            v-model="loc.workers"
+            :label="`${complex.sigungu} 종사자수`"
+            unit="명"
+            placeholder="예) 146,383"
+            :auto="defaults.workers"
+            :auto-source="complex.workers && `통계청 전국사업체조사 ${complex.workers.year}년`"
+          />
         </span>
       </label>
       <template #help>
-        직장 데이터는 1주차 강의 [교재 다운로드]에서 받을 수 있어요. 해당 구의 종사자수를 넣으면 등급이 매겨져요.
+        <template v-if="complex.workers">
+          통계청 전국사업체조사 {{ complex.workers.year }}년 {{ complex.sigungu }} 종사자수를 넣어 두었어요. 교재 자료와 다르면 고쳐 쓰세요.
+        </template>
+        <template v-else>직장 데이터는 1주차 강의 [교재 다운로드]에서 받을 수 있어요. 해당 구의 종사자수를 넣으면 등급이 매겨져요.</template>
         <ReportGradeTable :rows="['30만 명 이상', '20만 명 이상', '10만 명 이상', '그 외']" />
       </template>
     </ReportItem>

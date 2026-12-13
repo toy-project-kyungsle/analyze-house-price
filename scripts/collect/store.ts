@@ -5,6 +5,7 @@
 //   data/supply.json              단지·전용면적별 공급면적(건축물대장)
 //   data/households.json          단지별 세대수(건축물대장 총괄표제부)
 //   data/transit.json             단지별 업무지구까지 대중교통 시간(카카오)
+//   data/workers.json             시군구별 종사자수(KOSIS 전국사업체조사)
 //   data/usage.json               오늘 API별 호출 수
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -114,6 +115,12 @@ export class DataDir {
 
   saveHouseholds(s: HouseholdsStore) {
     writeFileSync(join(this.root, 'households.json'), JSON.stringify(s));
+  }
+
+  /** 시군구별 종사자수(workers.ts가 받는다). 없으면 null */
+  loadWorkers(): { year: string; bySido: Record<string, Record<string, number>> } | null {
+    const w = this.loadJson<{ year: string; bySido: Record<string, Record<string, number>> }>('workers.json');
+    return 'bySido' in w ? (w as { year: string; bySido: Record<string, Record<string, number>> }) : null;
   }
 
   loadTransit(): TransitStore {

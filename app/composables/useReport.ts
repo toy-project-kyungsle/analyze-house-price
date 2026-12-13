@@ -38,6 +38,7 @@ function defaultsOf(complex: Complex, nearby: NearbyState): ReportDefaults {
   const found = nearby.status === 'ready' ? nearby.found : null;
   return {
     households: complex.households,
+    workers: complex.workers?.value,
     transit: complex.transit,
     schoolName: found?.school?.name,
     departmentStores: found ? namesText(found.departmentStores) : undefined,

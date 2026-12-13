@@ -1,6 +1,7 @@
 // 수집 저장소(data/)를 앱이 읽는 형식(public/data)으로 바꾼다.
 // 2021.01 이후 매매가 한 건이라도 있는 평형만 넣는다.
 
+import { lookupWorkers } from './kosis';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { areaInfo, complexRatio } from '../../shared/area';
@@ -179,11 +180,21 @@ function transitOf(lead: string, seqs: string[], store: TransitStore): Complex['
   return out;
 }
 
+function workersOf(
+  w: { year: string; bySido: Record<string, Record<string, number>> } | null,
+  sido: string,
+  sigungu: string,
+): Complex['workers'] {
+  const value = w ? lookupWorkers(w.bySido, sido, sigungu) : undefined;
+  return value === undefined ? undefined : { value, year: w!.year };
+}
+
 export function buildAppData(dataRoot: string, out: string, from = '202101'): number {
   const dir = new DataDir(dataRoot);
   const supply = dir.loadSupply();
   const households = dir.loadHouseholds();
   const transit = dir.loadTransit();
+  const workers = dir.loadWorkers();
   rmSync(out, { recursive: true, force: true });
   mkdirSync(join(out, 'apt'), { recursive: true });
 
@@ -249,6 +260,7 @@ export function buildAppData(dataRoot: string, out: string, from = '202101'): nu
       types,
       households: householdsOf(members, households),
       transit: transitOf(lead.seq, seqs, transit),
+      workers: workersOf(workers, region.sido, region.sigungu),
     } satisfies Complex);
     // 예전 링크(합쳐진 단지 키)도 열리도록 같은 내용을 둔다
     for (const { seq } of members) writeFileSync(join(out, 'apt', `${seq}.json`), json);
