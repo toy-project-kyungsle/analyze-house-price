@@ -8,7 +8,7 @@
 //   - 브라우저 한 곳에서 너무 자주 열면 잠시 지도를 띄우지 않는다(kakaoGuard)
 
 import {
-  departmentStores, ENVIRONMENT_RADIUS_M, marts, nearestMiddleSchool, type KakaoPlace, type NearbyPlace,
+  departmentStores, ENVIRONMENT_RADIUS_M, marts, nearestDepartmentStore, nearestMiddleSchool, type KakaoPlace, type NearbyPlace,
 } from '#shared/report/nearby';
 import type { Complex } from '#shared/types';
 import { waitLabel } from '#shared/ratelimit';
@@ -23,6 +23,8 @@ export interface Coord {
 
 export interface NearbyFound {
   departmentStores: NearbyPlace[];
+  /** 1km 안에 백화점이 없을 때 안내용. 2km 안에서 가장 가까운 곳 */
+  nearestDepartmentStore: NearbyPlace | null;
   marts: NearbyPlace[];
   school: NearbyPlace | null;
 }
@@ -54,19 +56,25 @@ async function findAround(maps: KakaoMaps, center: Coord): Promise<NearbyFound> 
   const location = new maps.LatLng(center.lat, center.lng);
   const near = { location, radius: ENVIRONMENT_RADIUS_M, sort: maps.services.SortBy.DISTANCE };
   const [stores, bigMarts, schools] = await Promise.all([
-    searchPages(maps, (done) => places.keywordSearch('백화점', done, near)),
+    // 1km 밖 가장 가까운 백화점도 알려 주려고 2km까지 찾고, 칸에는 1km 안만 넣는다
+    searchPages(maps, (done) => places.keywordSearch('백화점', done, { ...near, radius: 2000 })),
     searchPages(maps, (done) => places.categorySearch('MT1', done, near)),
     // 중학교가 1km 밖일 수도 있어 반경을 넓혀 가장 가까운 곳을 찾는다
     searchPromise<KakaoPlace>(maps, (done) =>
       places.categorySearch('SC4', done, { location, radius: 3000, sort: maps.services.SortBy.DISTANCE }),
     ),
   ]);
-  return { departmentStores: departmentStores(stores), marts: marts(bigMarts), school: nearestMiddleSchool(schools) };
+  return {
+    departmentStores: departmentStores(stores),
+    nearestDepartmentStore: nearestDepartmentStore(stores),
+    marts: marts(bigMarts),
+    school: nearestMiddleSchool(schools),
+  };
 }
 
 const CACHE_DAYS = 30;
-// v2: 백화점을 첫 페이지만 보던 때 저장한 결과는 버린다
-const cacheKey = (aptKey: string) => `nearby:v2:${aptKey}`;
+// 찾는 방법이 바뀌면 버전을 올려 예전에 저장한 결과를 버린다
+const cacheKey = (aptKey: string) => `nearby:v3:${aptKey}`;
 
 interface Cached {
   at: number;

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { splitNames } from './draft';
 import {
-  departmentStores, distanceLabel, marts, namesText, nearestMiddleSchool, type KakaoPlace,
+  departmentStores, distanceLabel, nearestDepartmentStore, marts, namesText, nearestMiddleSchool, type KakaoPlace,
 } from './nearby';
 
 const place = (place_name: string, category_name: string, distance: number): KakaoPlace => ({
@@ -24,6 +24,12 @@ describe('주변 시설 거르기', () => {
   test('백화점: 이름에 백화점이 없어도 분류가 백화점이면 센다', () => {
     const found = departmentStores([place('AK플라자 분당점', '가정,생활 > 백화점 > AK플라자', 700)]);
     expect(found.map((p) => p.name)).toEqual(['AK플라자 분당점']);
+  });
+
+  test('1km 밖이라도 가장 가까운 백화점은 알려 준다', () => {
+    const stores = [place('롯데백화점 청량리점', '가정,생활 > 백화점 > 롯데백화점', 1040)];
+    expect(departmentStores(stores)).toEqual([]);
+    expect(nearestDepartmentStore(stores)?.name).toBe('롯데백화점 청량리점');
   });
 
   test('대형마트: 대형마트 분류만', () => {

@@ -57,6 +57,11 @@ export function departmentStores(places: KakaoPlace[], radius = ENVIRONMENT_RADI
   );
 }
 
+/** 반경과 상관없이 가장 가까운 백화점. 1km 안에 없을 때 '얼마나 먼지' 알려 주려고 쓴다 */
+export function nearestDepartmentStore(places: KakaoPlace[]): NearbyPlace | null {
+  return departmentStores(places, Infinity)[0] ?? null;
+}
+
 /** '대형마트' 분류. 동네 마트·슈퍼마켓은 분류가 달라 빠진다 */
 export function marts(places: KakaoPlace[], radius = ENVIRONMENT_RADIUS_M): NearbyPlace[] {
   return nearestUnique(

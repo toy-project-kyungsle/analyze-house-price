@@ -116,6 +116,9 @@ const kakaoSearch = (q: string) => `https://map.kakao.com/?q=${encodeURIComponen
       </div>
       <p v-if="found" class="found no-print muted">
         카카오맵 1km 안 · 백화점 {{ withDistance(found.departmentStores) }} · 대형마트 {{ withDistance(found.marts) }}
+        <template v-if="!found.departmentStores.length && found.nearestDepartmentStore">
+          (가장 가까운 백화점은 {{ found.nearestDepartmentStore.name }} {{ distanceLabel(found.nearestDepartmentStore.distance) }})
+        </template>
       </p>
       <template #help>
         여러 곳이면 쉼표로 나눠 쓰세요. 백화점은
