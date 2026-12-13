@@ -45,6 +45,8 @@ jobs:
         env:
           # 저장소 이름 경로(/analyze-house-price/) 아래에서 돌도록
           NUXT_APP_BASE_URL: /${{ github.event.repository.name }}/
+          # 브라우저에 나가는 키라 카카오 콘솔에서 이 사이트 도메인으로만 쓰이게 묶어 둔다
+          NUXT_PUBLIC_KAKAO_JS_KEY: ${{ secrets.NUXT_PUBLIC_KAKAO_JS_KEY }}
         run: npm run generate
       - if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3

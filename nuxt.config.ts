@@ -18,5 +18,12 @@ export default defineNuxtConfig({
       ],
     },
   },
+  runtimeConfig: {
+    public: {
+      // 카카오맵 JavaScript 키. 빌드할 때 NUXT_PUBLIC_KAKAO_JS_KEY로 넣는다(로컬은 .env, 배포는 GitHub Secrets).
+      // 비어 있으면 지도·주변 시설 찾기 없이 손으로 채우는 보고서가 된다.
+      kakaoJsKey: '',
+    },
+  },
   typescript: { strict: true },
 });

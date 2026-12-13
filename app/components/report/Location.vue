@@ -1,6 +1,8 @@
 <!-- PART1 입지분석(1주차). 구 단위로 직장·교통·학군·환경을 적으면 가이드 기준으로 등급을 매긴다. -->
 <script setup lang="ts">
-const { draft, view } = useReport();
+import { distanceLabel, namesText, type NearbyPlace } from '#shared/report/nearby';
+
+const { draft, view, nearby } = useReport();
 const loc = computed(() => draft.value.location);
 const complex = computed(() => view.value.complex);
 const grades = computed(() => view.value.grades);
@@ -10,6 +12,22 @@ const DESTINATIONS = [
   { key: 'yeouido', label: '여의도역', placeholder: '예) 45' },
   { key: 'cityHall', label: '시청역', placeholder: '예) 32' },
 ] as const;
+
+/** 카카오맵이 찾은 값. 지금 칸과 다를 때만 제안한다 */
+const found = computed(() => (nearby.value.status === 'ready' ? nearby.value.found : null));
+const withDistance = (list: NearbyPlace[]) =>
+  list.length ? list.map((p) => `${p.name}(${distanceLabel(p.distance)})`).join(', ') : '없음';
+const environmentSuggestion = computed(() => {
+  if (!found.value) return null;
+  const departmentStores = namesText(found.value.departmentStores);
+  const marts = namesText(found.value.marts);
+  const env = loc.value.environment;
+  return env.departmentStores === departmentStores && env.marts === marts ? null : { departmentStores, marts };
+});
+const schoolSuggestion = computed(() => {
+  const school = found.value?.school;
+  return school && school.name !== loc.value.school.name ? school : null;
+});
 
 const kakaoRoute = (to: string) =>
   `https://map.kakao.com/?sName=${encodeURIComponent(complex.value.name)}&eName=${encodeURIComponent(to)}`;
@@ -58,6 +76,9 @@ const kakaoSearch = (q: string) => `https://map.kakao.com/?q=${encodeURIComponen
           <FormNumberField v-model="loc.school.achievement" label="학업성취도" unit="%" placeholder="예) 63.8" decimal />
         </label>
       </div>
+      <ReportSuggestion :show="!!schoolSuggestion" @apply="loc.school.name = schoolSuggestion!.name">
+        가장 가까운 중학교: <b>{{ schoolSuggestion?.name }}</b> ({{ schoolSuggestion && distanceLabel(schoolSuggestion.distance) }})
+      </ReportSuggestion>
       <template #help>
         <a class="link" href="https://asil.kr/asil/" target="_blank" rel="noopener">아실 ↗</a>에서 [학군]을 고르고,
         지도에서 단지와 가장 가까운 중학교의 학업성취도를 확인하세요.
@@ -76,6 +97,12 @@ const kakaoSearch = (q: string) => `https://map.kakao.com/?q=${encodeURIComponen
           <input v-model="loc.environment.marts" class="input" placeholder="예) 롯데마트, 홈플러스 · 없으면 '없음'" />
         </label>
       </div>
+      <ReportSuggestion
+        :show="!!environmentSuggestion"
+        @apply="loc.environment = { ...environmentSuggestion! }"
+      >
+        1km 안에서 찾았어요 · 백화점 {{ withDistance(found!.departmentStores) }} · 대형마트 {{ withDistance(found!.marts) }}
+      </ReportSuggestion>
       <template #help>
         여러 곳이면 쉼표로 나눠 쓰세요. 백화점은
         <a class="link" :href="kakaoSearch(`${complex.sigungu} 백화점`)" target="_blank" rel="noopener">‘{{ complex.sigungu }} 백화점’ ↗</a>으로 검색하고,

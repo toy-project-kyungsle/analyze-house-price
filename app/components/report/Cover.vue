@@ -1,6 +1,6 @@
 <!-- 보고서 제목과 1) 단지 정보. 연식·위치는 실거래가에서, 세대수는 직접 넣는다. -->
 <script setup lang="ts">
-const { draft, view } = useReport();
+const { draft, view, nearby } = useReport();
 const complex = computed(() => view.value.complex);
 const address = computed(() => {
   const c = complex.value;
@@ -40,8 +40,21 @@ const mapUrl = computed(() => `https://map.kakao.com/?q=${encodeURIComponent(`${
         </dd>
       </div>
     </dl>
+    <ReportMap
+      v-if="nearby.status === 'ready'"
+      class="map"
+      :maps="nearby.maps"
+      :center="nearby.center"
+      :name="complex.name"
+      :places="[...nearby.found.departmentStores, ...nearby.found.marts]"
+    />
+    <p v-else-if="nearby.status === 'loading'" class="map map--empty muted">지도를 불러오는 중…</p>
+    <p v-else-if="nearby.status === 'error'" class="hint muted no-print">지도: {{ nearby.message }}</p>
+
     <p class="hint no-print muted">
-      세대수는 네이버 부동산이나 호갱노노 단지 정보에서 확인할 수 있어요. 위치 지도는 화면 캡처(윈도우 Win+Shift+S, 맥 Shift+Cmd+4)로 붙여 넣으세요.
+      세대수는 네이버 부동산이나 호갱노노 단지 정보에서 확인할 수 있어요.
+      <template v-if="nearby.status === 'ready'">점선 원이 환경 평가 기준인 반경 1km예요.</template>
+      <template v-else>위치 지도는 화면 캡처(윈도우 Win+Shift+S, 맥 Shift+Cmd+4)로 붙여 넣으세요.</template>
     </p>
   </header>
 </template>
@@ -100,6 +113,19 @@ dd {
 
 .hint {
   margin-top: 16px;
+  font-size: 13px;
+}
+
+.map {
+  margin-top: 20px;
+}
+
+.map--empty {
+  display: grid;
+  place-items: center;
+  height: 280px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
   font-size: 13px;
 }
 
