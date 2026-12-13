@@ -2,8 +2,8 @@
 // 출력 형식은 수집기(scripts/collect/build.ts)가 만드는 것과 같다.
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { monthRange, toIndex } from '../src/lib/month';
-import type { AptType, Complex, ComplexSummary, DataIndex } from '../src/lib/types';
+import { monthRange, toIndex } from '../shared/month';
+import type { AptType, Complex, ComplexSummary, DataIndex } from '../shared/types';
 
 const UPDATED_AT = '2026-12-08';
 const MONTHS = monthRange('202101', '202611');

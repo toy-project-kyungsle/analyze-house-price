@@ -1,0 +1,137 @@
+<!-- PART1 입지분석(1주차). 구 단위로 직장·교통·학군·환경을 적으면 가이드 기준으로 등급을 매긴다. -->
+<script setup lang="ts">
+const { draft, view } = useReport();
+const loc = computed(() => draft.value.location);
+const complex = computed(() => view.value.complex);
+const grades = computed(() => view.value.grades);
+
+const DESTINATIONS = [
+  { key: 'gangnam', label: '강남역', placeholder: '예) 49' },
+  { key: 'yeouido', label: '여의도역', placeholder: '예) 45' },
+  { key: 'cityHall', label: '시청역', placeholder: '예) 32' },
+] as const;
+
+const kakaoRoute = (to: string) =>
+  `https://map.kakao.com/?sName=${encodeURIComponent(complex.value.name)}&eName=${encodeURIComponent(to)}`;
+const kakaoSearch = (q: string) => `https://map.kakao.com/?q=${encodeURIComponent(q)}`;
+</script>
+
+<template>
+  <ReportPart :part="1" :week="1" title="입지분석">
+    <ReportItem title="1. 직장" basis="기준: 종사자수" :grade="grades.job">
+      <label class="row">
+        <span>{{ complex.sigungu }} 종사자수</span>
+        <span class="field">
+          <FormNumberField v-model="loc.workers" :label="`${complex.sigungu} 종사자수`" unit="명" placeholder="예) 146,383" />
+        </span>
+      </label>
+      <template #help>
+        직장 데이터는 1주차 강의 [교재 다운로드]에서 받을 수 있어요. 해당 구의 종사자수를 넣으면 등급이 매겨져요.
+        <ReportGradeTable :rows="['30만 명 이상', '20만 명 이상', '10만 명 이상', '그 외']" />
+      </template>
+    </ReportItem>
+
+    <ReportItem title="2. 교통" basis="기준: 주요 업무지구까지 대중교통 이동시간" :grade="grades.transit">
+      <div class="grid3">
+        <label v-for="d in DESTINATIONS" :key="d.key" class="stack">
+          <span>
+            {{ d.label }}
+            <a class="link no-print" :href="kakaoRoute(d.label)" target="_blank" rel="noopener">길찾기 ↗</a>
+          </span>
+          <FormNumberField v-model="loc.transit[d.key]" :label="`${d.label}까지 분`" unit="분" :placeholder="d.placeholder" />
+        </label>
+      </div>
+      <template #help>
+        카카오맵 길찾기에서 대중교통 시간을 확인하세요. A등급은 둘 중 하나만 맞아도 돼요(강남 1시간 이내 또는 여의도·시청 30분 이내).
+        <ReportGradeTable :rows="['강남 30분 이내', '강남 1시간 이내\n부도심 30분 이내', '부도심 1시간 이내', '그 외']" />
+      </template>
+    </ReportItem>
+
+    <ReportItem title="3. 학군" basis="기준: 인근 중학교 학업성취도" :grade="grades.school">
+      <div class="grid2">
+        <label class="stack">
+          <span>가장 가까운 중학교</span>
+          <input v-model="loc.school.name" class="input" placeholder="예) 동대문중학교" />
+        </label>
+        <label class="stack">
+          <span>학업성취도</span>
+          <FormNumberField v-model="loc.school.achievement" label="학업성취도" unit="%" placeholder="예) 63.8" decimal />
+        </label>
+      </div>
+      <template #help>
+        <a class="link" href="https://asil.kr/asil/" target="_blank" rel="noopener">아실 ↗</a>에서 [학군]을 고르고,
+        지도에서 단지와 가장 가까운 중학교의 학업성취도를 확인하세요.
+        <ReportGradeTable :rows="['95% 이상', '90% 이상', '85% 이상', '그 외']" />
+      </template>
+    </ReportItem>
+
+    <ReportItem title="4. 환경" basis="기준: 단지 반경 1km 안 편의시설" :grade="grades.environment">
+      <div class="grid2">
+        <label class="stack">
+          <span>백화점</span>
+          <input v-model="loc.environment.departmentStores" class="input" placeholder="예) 롯데백화점 청량리점 · 없으면 '없음'" />
+        </label>
+        <label class="stack">
+          <span>대형마트</span>
+          <input v-model="loc.environment.marts" class="input" placeholder="예) 롯데마트, 홈플러스 · 없으면 '없음'" />
+        </label>
+      </div>
+      <template #help>
+        여러 곳이면 쉼표로 나눠 쓰세요. 백화점은
+        <a class="link" :href="kakaoSearch(`${complex.sigungu} 백화점`)" target="_blank" rel="noopener">‘{{ complex.sigungu }} 백화점’ ↗</a>으로 검색하고,
+        대형마트는 카카오맵 [주변] 탭에서 찾아요. 1km 안인지는 카카오맵 [반경재기]로 확인해요.
+        <ReportGradeTable :rows="['백화점 2개 이상', '백화점 1개 이상', '대형마트 1개 이상', '그 외']" />
+      </template>
+    </ReportItem>
+
+    <FormNote
+      v-model="loc.opinion"
+      label="입지분석한 아파트 가치판단"
+      placeholder="예) 주요 업무지구까지 모두 1시간 내외라 강점이 있다. 백화점과 마트가 있어 생활환경도 좋다. 다만 학군이 아쉽다."
+    />
+    <FormNote v-model="loc.reflection" label="이번 주 나의 생각과 느낀점" />
+  </ReportPart>
+</template>
+
+<style scoped>
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  font-weight: 600;
+}
+
+.field {
+  width: 200px;
+}
+
+.stack {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.stack > span:first-child {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.grid2,
+.grid3 {
+  display: grid;
+  gap: 12px;
+}
+
+.grid2 {
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+
+.grid3 {
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+}
+</style>

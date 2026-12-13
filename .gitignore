@@ -7,3 +7,7 @@ dist/
 /public/data/
 # 수집 저장소: GitHub Actions에서는 data 브랜치에 따로 보관한다
 /data/
+
+# Nuxt
+.nuxt/
+.output/

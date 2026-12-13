@@ -3,8 +3,8 @@
 
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { areaInfo, complexRatio } from '../../src/lib/area';
-import type { AptType, Complex, ComplexSummary, DataIndex, Series } from '../../src/lib/types';
+import { areaInfo, complexRatio } from '../../shared/area';
+import type { AptType, Complex, ComplexSummary, DataIndex, Series } from '../../shared/types';
 import { kstDate } from './client';
 import { regionOf } from './regions';
 import { cleanName, hasFloorTag } from './names';

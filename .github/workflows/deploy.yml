@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
       - run: npm ci
       - run: npm test
@@ -40,11 +40,16 @@ jobs:
             git archive FETCH_HEAD | tar -x -C data
           fi
           npm run data
-      - run: npm run build
+      - run: npx nuxt typecheck
+      - name: 빌드
+        env:
+          # 저장소 이름 경로(/analyze-house-price/) 아래에서 돌도록
+          NUXT_APP_BASE_URL: /${{ github.event.repository.name }}/
+        run: npm run generate
       - if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
         with:
-          path: dist
+          path: .output/public
 
   deploy:
     if: github.event_name != 'pull_request'

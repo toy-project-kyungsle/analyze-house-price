@@ -1,16 +1,17 @@
 {
   "name": "analyze-house-price",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
+    "postinstall": "nuxt prepare",
     "predev": "tsx scripts/data.ts --if-missing",
-    "dev": "vite",
-    "prebuild": "tsx scripts/data.ts --if-missing",
-    "build": "tsc && vite build",
-    "preview": "vite preview",
+    "dev": "nuxt dev",
+    "pregenerate": "tsx scripts/data.ts --if-missing",
+    "generate": "nuxt generate",
+    "preview": "npx serve .output/public",
     "test": "vitest run",
-    "typecheck": "tsc",
+    "typecheck": "nuxt typecheck && tsc -p tsconfig.scripts.json",
     "data": "tsx scripts/data.ts",
     "sample": "tsx scripts/data.ts --sample",
     "collect": "tsx scripts/collect/collect.ts",
@@ -19,18 +20,15 @@
   "dependencies": {
     "chart.js": "^4.6.3",
     "html2canvas": "^1.4.1",
+    "nuxt": "^4.7.1",
     "pretendard": "^1.3.9",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "vue": "^3.5.47"
   },
   "devDependencies": {
     "@types/node": "^20.19.43",
-    "@types/react": "^19.3.3",
-    "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^4.7.0",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3",
-    "vite": "^5.4.21",
-    "vitest": "^2.1.9"
+    "vitest": "^2.1.9",
+    "vue-tsc": "^3.4.1"
   }
 }

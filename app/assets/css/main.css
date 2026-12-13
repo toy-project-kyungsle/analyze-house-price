@@ -1,0 +1,263 @@
+/* 전역 스타일: 색·간격 토큰과 버튼·입력처럼 여러 곳에서 쓰는 것만 둔다. 나머지는 컴포넌트의 scoped 스타일에.
+   색은 잉크(검정) 하나를 주색으로 쓰고 의미 있는 곳에만 색을 넣는다.
+   상승·이익은 빨강, 하락·손실은 파랑(국내 시세 관례). 등급 색은 가이드 표를 따른다.
+   html2canvas가 못 읽는 color-mix·oklch는 쓰지 않는다. */
+
+:root {
+  --bg: #f3f4f6;
+  --paper: #ffffff;
+  --surface-2: #f6f7f9;
+  --line: #e5e7eb;
+  --line-strong: #cfd4dc;
+  --text: #14171c;
+  --text-2: #4b5361;
+  --text-3: #8b93a1;
+  --ink: #14171c;
+  --ink-contrast: #ffffff;
+  --focus: rgba(20, 23, 28, 0.12);
+
+  --up: #e0383e;
+  --down: #2c6ade;
+  --peak: #e0383e;
+  --trough: #2c6ade;
+  --current: #0f9f6e;
+  --auto: #0f9f6e;
+  --auto-soft: #e8f7f1;
+  --edited: #a8670a;
+  --edited-soft: #fff7e8;
+
+  --grade-s: #c00000;
+  --grade-a: #ed7d31;
+  --grade-b: #70ad47;
+  --grade-c: #00b0f0;
+
+  --chart-sale: #14171c;
+  --chart-sale-fill: rgba(20, 23, 28, 0.07);
+  --chart-jeonse: #9aa2b0;
+  --pick-band: rgba(20, 23, 28, 0.07);
+
+  --radius: 18px;
+  --radius-sm: 10px;
+  --shadow: 0 1px 2px rgba(16, 24, 40, 0.04), 0 4px 16px rgba(16, 24, 40, 0.05);
+
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d0f13;
+    --paper: #15181e;
+    --surface-2: #1c2027;
+    --line: #262b34;
+    --line-strong: #3a414d;
+    --text: #eef0f3;
+    --text-2: #b4bbc7;
+    --text-3: #7a8393;
+    --ink: #eef0f3;
+    --ink-contrast: #0d0f13;
+    --focus: rgba(238, 240, 243, 0.14);
+
+    --up: #ff6b70;
+    --down: #6198ff;
+    --peak: #ff6b70;
+    --trough: #6198ff;
+    --current: #2ecf92;
+    --auto: #2ecf92;
+    --auto-soft: rgba(46, 207, 146, 0.12);
+    --edited: #f1b45c;
+    --edited-soft: rgba(241, 180, 92, 0.12);
+
+    --chart-sale: #eef0f3;
+    --chart-sale-fill: rgba(238, 240, 243, 0.08);
+    --chart-jeonse: #6e7787;
+    --pick-band: rgba(238, 240, 243, 0.09);
+
+    --shadow: none;
+    color-scheme: dark;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.6;
+  word-break: keep-all;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+h4,
+p {
+  margin: 0;
+}
+
+a {
+  color: inherit;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 4px var(--focus);
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.up {
+  color: var(--up);
+}
+
+.down {
+  color: var(--down);
+}
+
+.muted {
+  color: var(--text-3);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ── 버튼 ── */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--paper);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.btn:hover {
+  background: var(--surface-2);
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.btn--primary {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--ink-contrast);
+}
+
+.btn--primary:hover {
+  background: var(--ink);
+  opacity: 0.88;
+}
+
+.btn--sm {
+  height: 32px;
+  padding: 0 11px;
+  font-size: 13px;
+}
+
+.btn--ghost {
+  border-color: transparent;
+  background: transparent;
+}
+
+.btn.is-active {
+  border-color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink);
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+
+.link:hover {
+  color: var(--text);
+}
+
+/* ── 입력 ── */
+.input {
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  transition: border-color 0.15s;
+}
+
+.input:hover {
+  border-color: var(--text-3);
+}
+
+.input:focus {
+  border-color: var(--ink);
+  outline: none;
+  box-shadow: 0 0 0 4px var(--focus);
+}
+
+.input::placeholder {
+  color: var(--text-3);
+}
+
+/* ── 인쇄: 입력 칸 테두리를 없애 글처럼 보이게 ── */
+@media print {
+  body {
+    background: #fff;
+    font-size: 12px;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .input {
+    border-color: transparent;
+    padding: 0;
+    height: auto;
+  }
+}

@@ -1,20 +1,22 @@
-# 아파트 수익률 계산기
+# 아파트 수익률 보고서
 
-단지와 평형만 고르면 국토교통부 실거래가로 **전고점·전저점·현재가**를 찾아 수익률을 계산하는 웹 앱.
-Google Apps Script로 운영하던 같은 이름의 앱을 GitHub Pages용으로 다시 만들었다.
+단지 하나를 고르면 「아파트 수익률 보고서 가이드」의 틀(PART1 입지분석 → PART2 수익률 분석 → PART3 투자 결론)을 채워 주는 사이트.
+국토교통부 실거래가로 전고점·전저점·현재 시세와 수익률을 자동으로 넣고, 나머지 칸은 가이드 순서대로 안내하며 등급(S/A/B/C)을 매긴다.
+쓴 내용은 브라우저(localStorage)에 단지별로 저장돼 1~3주차에 이어 쓰고, 제출용 글로 복사하거나 인쇄할 수 있다.
 
-국토교통부 실거래가(매매·전월세)와 건축물대장을 공공데이터포털 API로 받아 정적 JSON으로 만들고, GitHub Pages에서 보여준다.
+Nuxt 4(SPA) + Vue 3로 만들어 GitHub Pages에 정적 파일로 올린다. 데이터는 공공데이터포털 API로 받아 정적 JSON으로 만든다.
 
 ## 실행
 
 ```bash
 npm install
-npm run dev        # http://localhost:5173 (데이터가 없으면 샘플 데이터를 먼저 만든다)
-npm test           # 계산 로직·수집기 테스트 (vitest)
-npm run build      # 타입 검사 + dist/ 빌드
+npm run dev        # http://localhost:3000 (데이터가 없으면 샘플 데이터를 먼저 만든다)
+npm test           # 보고서·계산 로직·수집기 테스트 (vitest)
+npm run typecheck  # 앱(vue-tsc) + 수집기 타입 검사
+npm run generate   # .output/public 정적 빌드
 ```
 
-Node 18 이상.
+Node 22.21 이상(Nuxt 4 요구).
 
 ## 데이터 모으기
 
@@ -53,28 +55,39 @@ npm run sample                                 # 샘플 데이터로 되돌리�
 
 ## 구조
 
+화면(Vue)과 계산(순수 TS)을 나눈다. 계산은 `shared/`에만 두고 테스트하며, 화면은 그 결과를 보여 주고 입력을 돌려줄 뿐이다.
+
 ```
-src/
-  lib/              화면과 무관한 순수 로직 (테스트 대상)
-    logic.ts        전고점·전저점·현재 찾기, 수익률 계산
-    month.ts · format.ts · area.ts · search.ts · types.ts
-  components/       React 컴포넌트
-  api.ts            public/data JSON 읽기
-  route.ts          주소 해시에 화면 상태 저장 (#/apt/<key>?area=&peak=&trough=)
+shared/                 화면·Nuxt와 무관한 순수 로직 (테스트 대상, 수집기도 같이 쓴다)
+  market.ts             전고점·전저점·현재 찾기, 이상치, 투자·내집마련 수익률
+  report/
+    grades.ts           가이드 등급 기준 (직장·교통·학군·환경)
+    draft.ts            사용자 입력 모델, 저장값 되살리기, 평형·시점·시세 바꾸기
+    prices.ts           실거래 시세 + 고친 값 → 시점별 시세, 시나리오 수익률
+    report.ts           단지 데이터 + 입력 → 화면이 쓰는 보고서 값(buildReport)
+    checks.ts           PART3 다섯 가지 질문
+    export.ts           제출용 글
+  month.ts · format.ts · area.ts · search.ts · types.ts
+app/
+  pages/                index(검색·쓰던 보고서), report(?apt=<단지키>)
+  composables/          useAptData(데이터 읽기), useReportDraft(저장), useReport(보고서 상태 provide/inject)
+  components/report/    Document → Cover · Location(PART1) · Returns(PART2) · Conclusion(PART3)
+  components/form/      숫자·금액·서술형·O/X 입력
 scripts/
-  collect/          수집기
-    collect.ts      진입점: 우선순위 계획, 예산 분배, 이어 받기
-    client.ts       API 호출, 예산, 속도 조절, 오류 판정
-    transactions.ts 시군구×월 응답을 단지·전용면적별로 묶기
-    supply.ts       건축물대장으로 공급면적 찾기
-    store.ts        data/ 저장소 읽고 쓰기
-    build.ts        data/ → public/data (가까운 전용면적은 한 평형으로 합침)
-    regions.ts      시군구 코드
-  data.ts           public/data 만들기 (실데이터 또는 샘플)
-  sample.ts         샘플 데이터
-data/               수집 저장소 (커밋하지 않음, Actions에서는 data 브랜치)
-public/data/        앱이 읽는 데이터 (생성물, 커밋하지 않음)
+  collect/              수집기 (아래 '데이터 모으기')
+  data.ts · sample.ts   public/data 만들기 (실데이터 또는 샘플)
+data/                   수집 저장소 (커밋하지 않음, Actions에서는 data 브랜치)
+public/data/            앱이 읽는 데이터 (생성물, 커밋하지 않음)
 ```
+
+### 보고서 칸과 출처
+
+| 칸 | 지금 | 
+|---|---|
+| 연식, 위치, 시세(전고점·전저점·현재), 수익률 | 실거래가로 자동 |
+| 세대수, 종사자수, 교통 시간, 학업성취도, 백화점·대형마트 | 직접 입력 → 등급 자동 (외부 링크로 찾는 법 안내) |
+| 가치판단, 느낀점, 결론 O/X | 직접 작성 (O/X 옆에 세대수·수익률·전세가율 근거 표시) |
+| 공급(입주물량) | 공개 API가 없어 뺐다 |
 
 ## 데이터 형식
 
@@ -103,5 +116,7 @@ public/data/        앱이 읽는 데이터 (생성물, 커밋하지 않음)
 - 전용면적이 0.5㎡ 미만으로 차이 나는 타입(59.96·59.97·59.99 등)은 한 평형으로 합친다.
 
 ## 남은 일
+
+- 자동 채우기 늘리기: 위치 지도·1km 안 백화점/대형마트(카카오 키), 교통 시간(ODsay 키), 세대수(건축물대장 총괄표제부), 구 종사자수(교재 직장 데이터)
 
 - 수도권 밖으로 넓히기: `npm run discover`로 시군구 코드를 확인해 `scripts/collect/regions.ts`에 추가. 전국이면 검색 목록(index.json, 수도권 2.4MB)을 시도별로 나누는 게 좋다.

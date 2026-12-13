@@ -4,7 +4,7 @@
 //   3. 3~12개월 전 달 중 30일 넘게 안 본 달: 늦은 해제 반영
 //   4. 아직 안 받은 달: 시군구 하나씩, 그 안에서는 최근 달부터
 
-import { diffMonths, monthRange } from '../../src/lib/month';
+import { diffMonths, monthRange } from '../../shared/month';
 import type { Kind, RegionStore } from './store';
 import { RULE } from './transactions';
 
