@@ -46,10 +46,13 @@ function nearestUnique(places: KakaoPlace[], radius: number): NearbyPlace[] {
 // 백화점 안 매장·주차장도 백화점 분류로 잡히곤 해서 이름으로 한 번 더 거른다
 const NOT_STORE = /주차장|주차|정문|후문|입구|매표|고객센터|ATM|식당가|푸드|카페/;
 
-/** '백화점' 분류에 속하고 이름에 '백화점'이 들어간 곳. 예: 롯데백화점 청량리점 */
+/**
+ * 분류 둘째 칸이 '백화점'인 곳. 예: '가정,생활 > 백화점 > 롯데백화점', '가정,생활 > 백화점 > AK플라자'.
+ * 이름에 '백화점'이 들어간 동네 가게('○○그릇백화점')는 분류가 달라 빠진다.
+ */
 export function departmentStores(places: KakaoPlace[], radius = ENVIRONMENT_RADIUS_M): NearbyPlace[] {
   return nearestUnique(
-    places.filter((p) => levels(p).includes('백화점') && p.place_name.includes('백화점') && !NOT_STORE.test(p.place_name)),
+    places.filter((p) => levels(p)[1] === '백화점' && !NOT_STORE.test(p.place_name)),
     radius,
   );
 }

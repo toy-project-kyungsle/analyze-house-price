@@ -12,7 +12,7 @@ import {
 } from '#shared/report/nearby';
 import type { Complex } from '#shared/types';
 import { waitLabel } from '#shared/ratelimit';
-import { kakaoKey, loadKakao, searchPromise, type KakaoMaps } from './kakao';
+import { kakaoKey, loadKakao, searchPages, searchPromise, type KakaoMaps } from './kakao';
 import { takeKakaoUse } from './kakaoGuard';
 import { storage } from './storage';
 
@@ -54,8 +54,8 @@ async function findAround(maps: KakaoMaps, center: Coord): Promise<NearbyFound> 
   const location = new maps.LatLng(center.lat, center.lng);
   const near = { location, radius: ENVIRONMENT_RADIUS_M, sort: maps.services.SortBy.DISTANCE };
   const [stores, bigMarts, schools] = await Promise.all([
-    searchPromise<KakaoPlace>(maps, (done) => places.keywordSearch('백화점', done, near)),
-    searchPromise<KakaoPlace>(maps, (done) => places.categorySearch('MT1', done, near)),
+    searchPages(maps, (done) => places.keywordSearch('백화점', done, near)),
+    searchPages(maps, (done) => places.categorySearch('MT1', done, near)),
     // 중학교가 1km 밖일 수도 있어 반경을 넓혀 가장 가까운 곳을 찾는다
     searchPromise<KakaoPlace>(maps, (done) =>
       places.categorySearch('SC4', done, { location, radius: 3000, sort: maps.services.SortBy.DISTANCE }),
@@ -65,7 +65,8 @@ async function findAround(maps: KakaoMaps, center: Coord): Promise<NearbyFound> 
 }
 
 const CACHE_DAYS = 30;
-const cacheKey = (aptKey: string) => `nearby:${aptKey}`;
+// v2: 백화점을 첫 페이지만 보던 때 저장한 결과는 버린다
+const cacheKey = (aptKey: string) => `nearby:v2:${aptKey}`;
 
 interface Cached {
   at: number;

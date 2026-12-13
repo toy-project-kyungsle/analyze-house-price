@@ -9,6 +9,13 @@ export interface KakaoLatLng {
 }
 
 type Status = 'OK' | 'ZERO_RESULT' | 'ERROR';
+/** 검색 결과 페이지. 한 페이지에 15곳까지 온다 */
+export interface KakaoPagination {
+  hasNextPage: boolean;
+  nextPage(): void;
+}
+type PlacesCallback = (result: KakaoPlace[], status: string, pagination: KakaoPagination) => void;
+
 interface SearchOptions {
   location: KakaoLatLng;
   radius?: number;
@@ -38,8 +45,8 @@ export interface KakaoMaps {
       addressSearch(address: string, callback: (result: { x: string; y: string }[], status: string) => void): void;
     };
     Places: new () => {
-      keywordSearch(keyword: string, callback: (result: KakaoPlace[], status: string) => void, options?: SearchOptions): void;
-      categorySearch(code: string, callback: (result: KakaoPlace[], status: string) => void, options: SearchOptions): void;
+      keywordSearch(keyword: string, callback: PlacesCallback, options?: SearchOptions): void;
+      categorySearch(code: string, callback: PlacesCallback, options: SearchOptions): void;
     };
   };
 }
@@ -93,6 +100,31 @@ export function searchPromise<T>(maps: KakaoMaps, run: (done: (result: T[], stat
       if (status === Status.OK) resolve(result);
       else if (status === Status.ZERO_RESULT) resolve([]);
       else reject(new Error(`카카오 검색 실패 (${status})`));
+    });
+  });
+}
+
+/**
+ * 장소 검색을 maxPages 페이지까지 모아 받는다. 가까운 순 첫 페이지(15곳)만 보면
+ * '○○그릇백화점' 같은 가게가 자리를 채워 진짜 백화점이 잘릴 수 있어서다. 페이지마다 호출 1번.
+ */
+export function searchPages(
+  maps: KakaoMaps,
+  run: (done: PlacesCallback) => void,
+  maxPages = 3,
+): Promise<KakaoPlace[]> {
+  const { Status } = maps.services;
+  const all: KakaoPlace[] = [];
+  let page = 1;
+  return new Promise((resolve, reject) => {
+    run((result, status, pagination) => {
+      if (status === Status.ZERO_RESULT) return resolve(all);
+      if (status !== Status.OK) return reject(new Error(`카카오 검색 실패 (${status})`));
+      all.push(...result);
+      if (pagination.hasNextPage && page < maxPages) {
+        page++;
+        pagination.nextPage();
+      } else resolve(all);
     });
   });
 }
