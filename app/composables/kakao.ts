@@ -74,7 +74,9 @@ export function loadKakao(key: string): Promise<KakaoMaps> {
       if (!maps) return reject(new Error('카카오맵 SDK를 읽지 못했어요'));
       maps.load(() => resolve(maps));
     };
-    script.onerror = () => reject(new Error('카카오맵 SDK를 받지 못했어요'));
+    // 키가 틀렸거나, 이 도메인이 등록되지 않았거나, 앱에서 카카오맵 사용 설정이 꺼져 있으면 403으로 막힌다
+    script.onerror = () =>
+      reject(new Error('카카오맵을 불러오지 못했어요. 카카오 앱의 키·사이트 도메인·카카오맵 사용 설정을 확인해 주세요'));
     document.head.append(script);
   }).catch((e) => {
     sdk = null;
