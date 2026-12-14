@@ -8,7 +8,7 @@ export const APIS = {
   rent: 'RTMSDataSvcAptRent/getRTMSDataSvcAptRent',
   bld: 'BldRgstHubService/getBrExposPubuseAreaInfo',
   kaptList: 'AptListService4/getLegaldongAptList4',
-  kaptInfo: 'AptBasisInfoServiceV5/getAphusBassInfoV5',
+  kaptInfo: 'AptBasisInfoServiceV6/getAphusBassInfoV6',
 } as const;
 export type ApiName = keyof typeof APIS;
 
