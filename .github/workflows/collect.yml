@@ -48,7 +48,7 @@ jobs:
             git archive FETCH_HEAD | tar -x -C data
           fi
 
-      - name: 교통 시간 (카카오: 가까운 역 기준 추정 + 하루 900건 직접 재기)
+      - name: '교통 시간 (카카오 - 가까운 역 기준 추정 + 하루 900건 직접 재기)'
         continue-on-error: true # 실패해도 실거래가 수집은 해야 한다
         env:
           KAKAO_REST_KEY: ${{ secrets.KAKAO_REST_KEY }}
