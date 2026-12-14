@@ -19,7 +19,7 @@ const ym = String(args.ym);
 const api = (args.api === 'rent' ? 'rent' : 'trade') as ApiName;
 if (!from || !to || !/^\d{6}$/.test(ym)) throw new Error('--from 41110 --to 41830 --ym 202610 처럼 써 주세요');
 
-const budget = new Budget(join(mkdtempSync(join(tmpdir(), 'discover-')), 'usage.json'), { trade: 99999, rent: 99999, bld: 0 });
+const budget = new Budget(join(mkdtempSync(join(tmpdir(), 'discover-')), 'usage.json'), { trade: 99999, rent: 99999, bld: 0, kaptList: 0, kaptInfo: 0 });
 const client = new Client(loadKey(), budget);
 const codes = Array.from({ length: to - from + 1 }, (_, i) => String(from + i));
 const found: { code: string; total: number; dongs: string[] }[] = [];

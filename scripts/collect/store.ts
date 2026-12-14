@@ -57,6 +57,10 @@ export interface HouseholdsEntry {
   /** 세대수. 찾지 못하면 null */
   v: number | null;
   at: string;
+  /** 어디서 찾았나: K-apt 단지 정보 또는 건축물대장(지번 하나) */
+  src?: 'kapt' | 'bld';
+  /** K-apt로 마지막으로 찾아본 날 */
+  kaptAt?: string;
 }
 export type HouseholdsStore = Record<string, HouseholdsEntry>;
 

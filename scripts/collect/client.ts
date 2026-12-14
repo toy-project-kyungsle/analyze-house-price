@@ -7,6 +7,8 @@ export const APIS = {
   trade: 'RTMSDataSvcAptTradeDev/getRTMSDataSvcAptTradeDev',
   rent: 'RTMSDataSvcAptRent/getRTMSDataSvcAptRent',
   bld: 'BldRgstHubService/getBrExposPubuseAreaInfo',
+  kaptList: 'AptListService4/getLegaldongAptList4',
+  kaptInfo: 'AptBasisInfoServiceV5/getAphusBassInfoV5',
 } as const;
 export type ApiName = keyof typeof APIS;
 
@@ -17,7 +19,7 @@ const TIMEOUT_MS = 30_000;
 
 // 초당 요청 제한이 API마다 다르다. 요청 간격을 이 값에서 시작해
 // 제한에 걸리면 두 배로 늘리고, 잘 되면 조금씩 줄인다.
-const BASE_INTERVAL_MS: Record<ApiName, number> = { trade: 120, rent: 120, bld: 300 };
+const BASE_INTERVAL_MS: Record<ApiName, number> = { trade: 120, rent: 120, bld: 300, kaptList: 200, kaptInfo: 200 };
 const MAX_INTERVAL_MS = 5_000;
 
 /** 오늘 한도를 다 쓴 API. 이 API만 멈추고 나머지는 계속 돈다. */
@@ -52,7 +54,9 @@ export class Budget {
   ) {
     const today = kstDate();
     const saved: UsageFile | null = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
-    this.usage = saved?.day === today ? saved : { day: today, used: { trade: 0, rent: 0, bld: 0 } };
+    const zero = { trade: 0, rent: 0, bld: 0, kaptList: 0, kaptInfo: 0 };
+    // 예전 파일에는 새 API 칸이 없어서 0으로 채운다
+    this.usage = saved?.day === today ? { day: today, used: { ...zero, ...saved.used } } : { day: today, used: zero };
   }
 
   left(api: ApiName) {

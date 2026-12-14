@@ -15,6 +15,7 @@ import { plan, type Task } from './plan';
 import { resolveRegions } from './regions';
 import { DataDir, tradesBySeq, type Kind, type RegionStore } from './store';
 import { lookupHouseholds } from './households';
+import { kaptHouseholds, kaptList, matchKapt, type KaptListItem } from './kapt';
 import { lookupSupply } from './supply';
 import { applyMonth, fetchMonth } from './transactions';
 
@@ -30,7 +31,7 @@ async function main() {
   const dataDir = new DataDir(String(args.data ?? join(ROOT, 'data')));
   // 개발계정 한도는 API마다 하루 10,000회. 여유를 남긴다.
   const limit = Number(args.budget ?? 9500);
-  const budget = new Budget(dataDir.usageFile, { trade: limit, rent: limit, bld: limit });
+  const budget = new Budget(dataDir.usageFile, { trade: limit, rent: limit, bld: limit, kaptList: limit, kaptInfo: limit });
 
   const stores = new Map(regions.map((r) => [r.code, dataDir.loadRegion(r.code)]));
   const tasks = { S: plan([...stores.values()], 'S', from, now), J: plan([...stores.values()], 'J', from, now) };
@@ -102,7 +103,10 @@ async function main() {
   if (fatal) throw fatal;
 }
 
-/** 세대수가 없는 단지를 거래 많은 단지부터 찾는다. 못 찾은 단지는 30일 뒤에 다시 본다. */
+/**
+ * 세대수를 거래 많은 단지부터 찾는다. K-apt를 먼저 보고(단지 단위라 정확하다), 짝을 못 찾은 단지만 건축물대장으로 센다.
+ * K-apt로 찾은 값은 다시 보지 않고, 못 찾은 단지는 30일 뒤에 다시 본다.
+ */
 async function collectHouseholds(client: Client, dataDir: DataDir, stores: RegionStore[], stopped: Set<ApiName>, concurrency: number) {
   const households = dataDir.loadHouseholds();
   const jobs = stores
@@ -110,38 +114,62 @@ async function collectHouseholds(client: Client, dataDir: DataDir, stores: Regio
       [...tradesBySeq(store)]
         .filter(([seq]) => {
           const e = households[seq];
-          return !e || (e.v === null && daysSince(e.at) > 30);
+          if (!e) return true;
+          if (e.src === 'kapt') return false;
+          return !e.kaptAt || daysSince(e.kaptAt) > 30;
         })
         .map(([seq, trades]) => ({ store, seq, trades })),
     )
     .sort((a, b) => b.trades - a.trades);
-  if (!jobs.length || stopped.has('bld')) return;
-  console.log(`세대수: 단지 ${jobs.length}곳 (남은 예산 ${client.budget.left('bld')})`);
+  if (!jobs.length) return;
+  console.log(`세대수: 단지 ${jobs.length}곳 (남은 예산 K-apt ${client.budget.left('kaptInfo')} · 건축물대장 ${client.budget.left('bld')})`);
 
   const today = kstDate();
+  const lists = new Map<string, Promise<KaptListItem[]>>(); // 법정동 → K-apt 단지 목록(이번 실행 동안만)
+  const listOf = (bjd: string) => {
+    if (!lists.has(bjd)) lists.set(bjd, kaptList(client, bjd));
+    return lists.get(bjd)!;
+  };
   let done = 0;
-  let found = 0;
+  const found = { kapt: 0, bld: 0 };
   await pool(
     jobs,
     concurrency,
     async (j) => {
+      const meta = j.store.complexes[j.seq];
+      if (!meta) return;
+      const prev = households[j.seq];
       try {
-        const v = await lookupHouseholds(client, j.store.code, j.store.complexes[j.seq]);
-        households[j.seq] = { v, at: today };
-        if (v) found++;
+        let v: number | null = null;
+        if (!stopped.has('kaptList') && !stopped.has('kaptInfo') && meta.umdCd) {
+          const hit = matchKapt(meta.name, await listOf(`${j.store.code}${meta.umdCd}`));
+          if (hit) v = await kaptHouseholds(client, hit.kaptCode);
+        }
+        if (v) {
+          households[j.seq] = { v, at: today, src: 'kapt', kaptAt: today };
+          found.kapt++;
+        } else if (prev?.v) {
+          households[j.seq] = { ...prev, kaptAt: today }; // 건축물대장 값은 그대로 둔다
+        } else if (!stopped.has('bld')) {
+          const b = await lookupHouseholds(client, j.store.code, meta);
+          households[j.seq] = { v: b, at: today, src: 'bld', kaptAt: today };
+          if (b) found.bld++;
+        }
         if (++done % 100 === 0) {
           dataDir.saveHouseholds(households);
-          console.log(`  세대수 ${done}/${jobs.length} (예산 ${client.budget.left('bld')} 남음)`);
+          console.log(`  세대수 ${done}/${jobs.length} (K-apt ${found.kapt} · 건축물대장 ${found.bld})`);
         }
       } catch (e) {
-        if (e instanceof QuotaExceeded || e instanceof KeyRejected) stopped.add('bld');
-        else console.warn(`  ! 세대수 ${j.seq}: ${(e as Error).message}`);
+        if (e instanceof QuotaExceeded || e instanceof KeyRejected) {
+          stopped.add(e.api);
+          if (e instanceof KeyRejected) console.warn(`  ! ${e.message}`);
+        } else console.warn(`  ! 세대수 ${j.seq}: ${(e as Error).message}`);
       }
     },
-    () => stopped.has('bld'),
+    () => (stopped.has('kaptInfo') || stopped.has('kaptList')) && stopped.has('bld'),
   );
   dataDir.saveHouseholds(households);
-  console.log(`세대수: 단지 ${done}곳 조회, ${found}곳 찾음`);
+  console.log(`세대수: 단지 ${done}곳 조회 · K-apt로 ${found.kapt}곳 · 건축물대장으로 ${found.bld}곳`);
 }
 
 /** 공급면적이 없는 평형을 거래 많은 단지부터 찾는다. 못 찾은 평형은 30일 뒤에 다시 본다. */

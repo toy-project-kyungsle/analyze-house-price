@@ -256,3 +256,20 @@ describe('역 기준 교통 추정', () => {
     });
   });
 });
+
+describe('K-apt 단지 짝짓기', () => {
+  test('이름이 조금 달라도 같은 단지, 번호가 다르면 다른 단지', async () => {
+    const { matchKapt, normName } = await import('./kapt');
+    const list = [
+      { kaptCode: 'A1', kaptName: '상계주공1단지' },
+      { kaptCode: 'A10', kaptName: '상계주공10단지' },
+      { kaptCode: 'B', kaptName: '답십리대우' },
+      { kaptCode: 'BR', kaptName: '답십리대우아파트(임대)' },
+    ];
+    expect(normName('상계주공1(고층)')).toBe('상계주공1');
+    expect(matchKapt('상계주공1', list)?.kaptCode).toBe('A1');
+    expect(matchKapt('상계주공10', list)?.kaptCode).toBe('A10');
+    expect(matchKapt('답십리대우', list)?.kaptCode).toBe('B');
+    expect(matchKapt('상계주공2', list)).toBeNull();
+  });
+});

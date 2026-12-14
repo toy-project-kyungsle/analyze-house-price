@@ -19,9 +19,10 @@ const count = (v: unknown) => {
   return Number.isFinite(n) && n > 0 ? n : 0;
 };
 
-/** 응답 JSON의 item 목록. 하나면 객체, 없으면 빈 문자열로 와서 배열로 맞춘다 */
+/** 응답 JSON의 item 목록. 하나면 객체, 없으면 빈 문자열로 와서 배열로 맞춘다. K-apt는 items가 바로 배열이다 */
 export function itemsOf<T>(body: string): T[] {
   const items = JSON.parse(body)?.response?.body?.items;
+  if (Array.isArray(items)) return items;
   const item = items && typeof items === 'object' ? items.item : null;
   return Array.isArray(item) ? item : item ? [item] : [];
 }
