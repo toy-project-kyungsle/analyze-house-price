@@ -244,3 +244,15 @@ describe('교통 시간', async () => {
     expect(fastestMinutes({ status: 'NO_RESULTS' })).toBeNull();
   });
 });
+
+describe('역 기준 교통 추정', () => {
+  test('걷는 시간을 더하고, 못 잰 곳은 비운다', async () => {
+    const { estimateFromStation, walkMinutes } = await import('./transit');
+    expect(walkMinutes(500)).toBe(10); // 500m × 1.3 ÷ 67m/분
+    expect(estimateFromStation({ gangnam: 30, yeouido: null, cityHall: 40 }, 500)).toEqual({
+      gangnam: 40,
+      yeouido: null,
+      cityHall: 50,
+    });
+  });
+});

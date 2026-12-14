@@ -67,6 +67,10 @@ export interface TransitEntry {
   yeouido: number | null;
   cityHall: number | null;
   at: string;
+  /** 가까운 역에서 잰 시간에 걷는 시간을 더한 추정값 */
+  est?: boolean;
+  /** 추정에 쓴 역 */
+  via?: string;
 }
 export type TransitStore = Record<string, TransitEntry>;
 

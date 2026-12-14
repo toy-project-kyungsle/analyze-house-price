@@ -37,7 +37,13 @@ export interface Complex extends Omit<ComplexSummary, 'areas'> {
   /** 시군구 종사자수(통계청 전국사업체조사). 통계에 없는 구면 없다 */
   workers?: { value: number; year: string };
   /** 카카오 대중교통 길찾기로 잰 가장 빠른 경로(분). 아직 재지 않았으면 없다 */
-  transit?: { gangnam?: number; yeouido?: number; cityHall?: number };
+  transit?: {
+    gangnam?: number;
+    yeouido?: number;
+    cityHall?: number;
+    /** 단지에서 직접 재지 않고 이 역에서 잰 시간에 걷는 시간을 더한 추정값일 때 그 역 이름 */
+    via?: string;
+  };
 }
 
 export interface DataIndex {

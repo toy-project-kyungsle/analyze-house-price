@@ -169,14 +169,16 @@ export function householdsOf(
   return byLot.size ? [...byLot.values()].reduce((a, b) => a + b, 0) : undefined;
 }
 
-/** 대표 단지부터 잰 교통 시간을 쓴다. 못 잰 곳(null)은 빼서 화면에서 직접 쓰게 한다 */
+/** 대표 단지부터 잰 교통 시간을 쓴다. 직접 잰 값이 역 기준 추정보다 먼저다. 못 잰 곳(null)은 뺀다 */
 function transitOf(lead: string, seqs: string[], store: TransitStore): Complex['transit'] {
-  const e = [lead, ...seqs].map((s) => store[s]).find((x) => x && (x.gangnam ?? x.yeouido ?? x.cityHall) !== null);
+  const entries = [lead, ...seqs].map((s) => store[s]).filter((x) => x && (x.gangnam ?? x.yeouido ?? x.cityHall) !== null);
+  const e = entries.find((x) => !x!.est) ?? entries[0];
   if (!e) return undefined;
   const out: NonNullable<Complex['transit']> = {};
   if (e.gangnam !== null) out.gangnam = e.gangnam;
   if (e.yeouido !== null) out.yeouido = e.yeouido;
   if (e.cityHall !== null) out.cityHall = e.cityHall;
+  if (e.est) out.via = e.via ?? '가까운 역';
   return out;
 }
 

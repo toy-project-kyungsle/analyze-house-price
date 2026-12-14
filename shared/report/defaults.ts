@@ -10,7 +10,7 @@ export interface ReportDefaults {
   households?: number;
   workers?: number;
   /** 분. 재지 못한 곳은 없다 */
-  transit?: { [K in keyof TransitMinutes]?: number };
+  transit?: { [K in keyof TransitMinutes]?: number } & { via?: string };
   schoolName?: string;
   departmentStores?: string;
   marts?: string;

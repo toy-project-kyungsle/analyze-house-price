@@ -3,7 +3,11 @@
 //   KAKAO_REST_KEY=... npm run transit -- --budget 900
 //
 // 카카오 대중교통 API는 브라우저에서 부를 수 없고(CORS 막힘) REST 키는 감춰야 해서, GitHub Actions에서만 돈다.
-// 무료 한도는 하루 1,000건이라 예산(기본 900)을 넘기지 않고, 거래 많은 단지부터 조금씩 채운다.
+// 길찾기 무료 한도는 하루 1,000건뿐이라 단지 1.7만 곳을 하나씩 재면 두 달이 걸린다. 그래서
+//   1. (장소 검색, 하루 10만 건) 단지 좌표와 가장 가까운 지하철역을 찾아 둔다
+//   2. (길찾기) 역마다 업무지구까지 시간을 잰다. 역은 수백 곳이라 며칠이면 끝난다
+//   3. 단지 시간 = 역 시간 + 역까지 걷는 시간(추정). 역이 1.5km보다 멀면(버스 동네) 추정하지 않는다
+//   4. 길찾기 예산이 남으면 거래 많은 단지부터 단지에서 직접 잰 값으로 바꾼다
 // 출발 시각을 정할 수 없어 부르는 시각 기준이다. 그래서 낮(Actions 11시 KST)에 돌린다.
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -14,7 +18,9 @@ import { regionOf } from './regions';
 import { DataDir, tradesBySeq, type ComplexMeta, type TransitEntry } from './store';
 
 const HOST = 'https://dapi.kakao.com';
-const INTERVAL_MS = 250; // 초당 4건을 넘지 않게
+const INTERVAL_MS = { route: 250, local: 70 }; // 길찾기 초당 4건, 장소 검색 초당 14건
+/** 역까지 이 거리보다 멀면 역 기준으로 추정하지 않는다(m) */
+const MAX_WALK_M = 1500;
 const DESTINATIONS = { gangnam: '강남역 2호선', yeouido: '여의도역 5호선', cityHall: '시청역 1호선' } as const;
 type Destination = keyof typeof DESTINATIONS;
 
@@ -54,8 +60,37 @@ export function fastestMinutes(body: { status?: string; routes?: { properties?: 
   return secs.length ? Math.round(Math.min(...secs) / 60) : null;
 }
 
+/** 단지에서 역까지 걷는 시간(분). 직선거리의 1.3배를 분당 67m로 걷는다고 본다 */
+export function walkMinutes(meters: number): number {
+  return Math.ceil((meters * 1.3) / 67);
+}
+
+/** 역 시간에 걷는 시간을 더한 단지 시간. 역 시간을 못 잰 곳은 null */
+export function estimateFromStation(
+  station: { gangnam: number | null; yeouido: number | null; cityHall: number | null },
+  walkM: number,
+): Pick<TransitEntry, Destination> {
+  const w = walkMinutes(walkM);
+  const add = (m: number | null) => (m === null ? null : m + w);
+  return { gangnam: add(station.gangnam), yeouido: add(station.yeouido), cityHall: add(station.cityHall) };
+}
+
+interface NearStation {
+  /** 카카오 장소 id */
+  id: string;
+  name: string;
+  x: string;
+  y: string;
+  /** 단지에서 직선거리(m) */
+  walkM: number;
+}
+/** 단지 → 좌표와 가까운 역. 좌표를 못 찾았으면 home이 null, 2km 안에 역이 없으면 station이 null */
+type NearStore = Record<string, { home: Coord | null; station: NearStation | null; at: string }>;
+/** 역 id → 업무지구까지 시간 */
+type StationStore = Record<string, { name: string } & Pick<TransitEntry, Destination | 'at'>>;
+
 class Kakao {
-  private next = 0;
+  private next = { route: 0, local: 0 };
   constructor(
     private key: string,
     private budget: { route: KakaoBudget; local: KakaoBudget },
@@ -63,8 +98,9 @@ class Kakao {
 
   private async get(budget: KakaoBudget, path: string, params: Record<string, string>) {
     budget.take();
-    const wait = this.next - Date.now();
-    this.next = Math.max(Date.now(), this.next) + INTERVAL_MS;
+    const lane = budget === this.budget.route ? 'route' : 'local';
+    const wait = this.next[lane] - Date.now();
+    this.next[lane] = Math.max(Date.now(), this.next[lane]) + INTERVAL_MS[lane];
     if (wait > 0) await sleep(wait);
     const res = await fetch(`${HOST}${path}?${new URLSearchParams(params)}`, {
       headers: { Authorization: `KakaoAK ${this.key}` },
@@ -83,6 +119,15 @@ class Kakao {
     const body = await this.get(this.budget.local, path, { query, size: '1' });
     const doc = body?.documents?.[0];
     return doc ? { x: doc.x, y: doc.y } : null;
+  }
+
+  /** 2km 안 가장 가까운 지하철역 */
+  async nearestStation(home: Coord): Promise<NearStation | null> {
+    const body = await this.get(this.budget.local, '/v2/local/search/category.json', {
+      category_group_code: 'SW8', x: home.x, y: home.y, radius: '2000', sort: 'distance', size: '1',
+    });
+    const d = body?.documents?.[0];
+    return d ? { id: d.id, name: d.place_name, x: d.x, y: d.y, walkM: Number(d.distance) } : null;
   }
 
   async minutes(from: Coord, to: Coord): Promise<number | null> {
@@ -110,27 +155,35 @@ async function main() {
   }
   const dataDir = new DataDir(String(args.data ?? join(ROOT, 'data')));
   const routeBudget = new KakaoBudget(join(dataDir.root, 'usage-kakao-route.json'), Number(args.budget ?? 900));
-  const localBudget = new KakaoBudget(join(dataDir.root, 'usage-kakao-local.json'), 5000);
+  // 주소·카테고리 검색은 각각 하루 10만 건 무료. 둘을 합쳐 9만 건 안에서 쓴다
+  const localBudget = new KakaoBudget(join(dataDir.root, 'usage-kakao-local.json'), 90_000);
   const kakao = new Kakao(key, { route: routeBudget, local: localBudget });
   const transit = dataDir.loadTransit();
+  const nearFile = join(dataDir.root, 'transit-near.json');
+  const stationFile = join(dataDir.root, 'transit-stations.json');
+  const near: NearStore = existsSync(nearFile) ? JSON.parse(readFileSync(nearFile, 'utf8')) : {};
+  const stations: StationStore = existsSync(stationFile) ? JSON.parse(readFileSync(stationFile, 'utf8')) : {};
   const today = kstDate();
+  const save = () => {
+    dataDir.saveTransit(transit);
+    writeFileSync(nearFile, JSON.stringify(near));
+    writeFileSync(stationFile, JSON.stringify(stations));
+    routeBudget.save();
+    localBudget.save();
+  };
 
-  const jobs = dataDir
+  const all = dataDir
     .regionCodes()
     .flatMap((code) => {
       const store = dataDir.loadRegion(code);
-      return [...tradesBySeq(store)]
-        .filter(([seq]) => {
-          // 하나도 못 잰 단지는 30일 뒤에 다시 잰다
-          const e = transit[seq];
-          return !e || (e.gangnam === null && e.yeouido === null && e.cityHall === null && Date.now() - Date.parse(e.at) > 30 * 86_400_000);
-        })
-        .map(([seq, trades]) => ({ code, seq, meta: store.complexes[seq]!, trades }));
+      return [...tradesBySeq(store)].map(([seq, trades]) => ({ code, seq, meta: store.complexes[seq]!, trades }));
     })
     .filter((j) => j.meta)
     .sort((a, b) => b.trades - a.trades);
-  const perComplex = Object.keys(DESTINATIONS).length;
-  console.log(`교통 시간: 남은 단지 ${jobs.length}곳 · 오늘 예산으로 약 ${Math.floor(routeBudget.left() / perComplex)}곳`);
+  const measured = (seq: string) => {
+    const e = transit[seq];
+    return !!e && !e.est && (e.gangnam ?? e.yeouido ?? e.cityHall) !== null;
+  };
 
   try {
     const targets = {} as Record<Destination, Coord>;
@@ -139,27 +192,69 @@ async function main() {
       if (!c) throw new Error(`${name} 위치를 찾지 못했어요`);
       targets[k] = c;
     }
+    const measure = async (from: Coord) => {
+      const out = { gangnam: null, yeouido: null, cityHall: null } as Pick<TransitEntry, Destination>;
+      for (const k of Object.keys(targets) as Destination[]) out[k] = await kakao.minutes(from, targets[k]);
+      return out;
+    };
+    const perTrip = Object.keys(DESTINATIONS).length;
 
-    let done = 0;
-    for (const j of jobs) {
-      if (routeBudget.left() < perComplex) break;
+    // 1. 단지 좌표와 가까운 역
+    const toLocate = all.filter((j) => !near[j.seq] && !measured(j.seq));
+    console.log(`교통 1단계: 좌표·가까운 역 찾을 단지 ${toLocate.length}곳`);
+    let n = 0;
+    for (const j of toLocate) {
+      if (localBudget.left() < 3) break;
       const address = addressOf(j.code, j.meta);
       const home =
         (address && (await kakao.locate(address))) ??
         (await kakao.locate(`${regionOf(j.code).sigungu} ${j.meta.umdNm} ${j.meta.name}`, true));
-      const entry: TransitEntry = { gangnam: null, yeouido: null, cityHall: null, at: today };
-      if (home) for (const k of Object.keys(targets) as Destination[]) entry[k] = await kakao.minutes(home, targets[k]);
-      transit[j.seq] = entry;
-      if (++done % 50 === 0) {
-        dataDir.saveTransit(transit);
-        console.log(`  ${done}곳 (남은 예산 ${routeBudget.left()})`);
+      near[j.seq] = { home: home || null, station: home ? await kakao.nearestStation(home) : null, at: today };
+      if (++n % 1000 === 0) {
+        save();
+        console.log(`  ${n}곳 (장소 검색 예산 ${localBudget.left()} 남음)`);
       }
     }
-    console.log(`교통 시간: ${done}곳 잼`);
+
+    // 2. 역마다 업무지구까지 시간. 단지가 많이 기대는 역부터
+    const useCount = new Map<string, { st: NearStation; n: number }>();
+    for (const v of Object.values(near)) {
+      const st = v.station;
+      if (!st || st.walkM > MAX_WALK_M || stations[st.id]) continue;
+      const u = useCount.get(st.id) ?? { st, n: 0 };
+      u.n++;
+      useCount.set(st.id, u);
+    }
+    const toMeasure = [...useCount.values()].sort((a, b) => b.n - a.n);
+    console.log(`교통 2단계: 잴 역 ${toMeasure.length}곳 · 오늘 길찾기 예산으로 약 ${Math.floor(routeBudget.left() / perTrip)}곳`);
+    for (const { st } of toMeasure) {
+      if (routeBudget.left() < perTrip) break;
+      stations[st.id] = { name: st.name, ...(await measure(st)), at: today };
+    }
+
+    // 3. 역 기준 추정. 직접 잰 단지는 건드리지 않는다
+    let est = 0;
+    for (const [seq, v] of Object.entries(near)) {
+      if (measured(seq) || !v.station || v.station.walkM > MAX_WALK_M) continue;
+      const st = stations[v.station.id];
+      if (!st) continue;
+      transit[seq] = { ...estimateFromStation(st, v.station.walkM), at: st.at, est: true, via: v.station.name };
+      est++;
+    }
+    console.log(`교통 3단계: 역 기준으로 추정한 단지 ${est}곳`);
+
+    // 4. 남은 길찾기 예산으로 거래 많은 단지부터 직접 잰다
+    let exact = 0;
+    for (const j of all) {
+      if (routeBudget.left() < perTrip) break;
+      const home = near[j.seq]?.home;
+      if (measured(j.seq) || !home) continue;
+      transit[j.seq] = { ...(await measure(home)), at: today };
+      exact++;
+    }
+    console.log(`교통 4단계: 단지에서 직접 잰 곳 ${exact}곳`);
   } finally {
-    dataDir.saveTransit(transit);
-    routeBudget.save();
-    localBudget.save();
+    save();
   }
 }
 
