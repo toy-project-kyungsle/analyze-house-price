@@ -9,7 +9,6 @@
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 export type Kind = 'S' | 'J';
 /** 단지 → 전용면적('84.97') → [합계(만원), 건수] */
@@ -119,13 +118,6 @@ export class DataDir {
 
   saveHouseholds(s: HouseholdsStore) {
     writeFileSync(join(this.root, 'households.json'), JSON.stringify(s));
-  }
-
-  /** 시군구별 종사자수(workers.ts가 받는다). 없으면 null */
-  loadWorkers(): { year: string; bySido: Record<string, Record<string, number>> } | null {
-    // 국내 PC에서 받아 저장소에 커밋해 둔 파일(workers.ts 참고)
-    const file = join(fileURLToPath(new URL('.', import.meta.url)), 'workers.json');
-    return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
   }
 
   loadTransit(): TransitStore {

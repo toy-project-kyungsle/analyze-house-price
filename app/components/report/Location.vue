@@ -65,14 +65,16 @@ const transitSource = computed(() =>
             unit="명"
             placeholder="예) 146,383"
             :auto="defaults.workers"
-            :auto-source="complex.workers && `고용노동부 사업체노동실태현황 ${complex.workers.year}년`"
+            :auto-source="complex.workers?.source"
           />
         </span>
       </label>
       <template #help>
         <template v-if="complex.workers">
-          고용노동부 사업체노동실태현황 {{ complex.workers.year }}년 종사자수를 넣어 두었어요(경기는 시 단위).
-          공공행정 등이 빠진 집계라 교재 자료(전국사업체조사)보다 작게 나와요. 교재 값이 있으면 그걸로 고쳐 쓰세요.
+          교재 직장 데이터의 {{ complex.sigungu }} 종사자수를 넣어 두었어요.
+        </template>
+        <template v-else-if="complex.sido === '인천' && ['제물포구', '영종구', '검단구'].includes(complex.sigungu)">
+          {{ complex.sigungu }}는 2026년 7월 개편으로 생긴 구라 교재 직장 데이터에 없어요. 옛 구(중구·동구·서구) 값을 참고해 넣어 주세요.
         </template>
         <template v-else>직장 데이터는 1주차 강의 [교재 다운로드]에서 받을 수 있어요. 해당 구의 종사자수를 넣으면 등급이 매겨져요.</template>
         <ReportLinks :links="links.job" />
