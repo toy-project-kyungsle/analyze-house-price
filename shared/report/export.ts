@@ -4,6 +4,7 @@
 import { eok, manwon, pct, ratio } from '../format';
 import { ymLabel } from '../month';
 import { CHECKS } from './checks';
+import { CRITERIA, criteriaLine } from './criteria';
 import type { ReportDraft } from './draft';
 import type { Grade } from './grades';
 import type { PricePoint } from './prices';
@@ -42,12 +43,14 @@ export function reportText(view: ReportView, draft: ReportDraft): string {
     '1. 직장 (기준: 종사자수)',
     `${complex.sigungu} 종사자수 ${num(loc.workers, '명')}`,
     `${complex.sigungu} 직장 등급 : ${grade(grades.job) || TODO}`,
+    `(등급 기준: ${criteriaLine(CRITERIA.job)})`,
     '',
     '2. 교통 (기준: 주요 업무지구까지 이동시간)',
     `강남역 : ${minutes(t.gangnam)}`,
     `여의도역 : ${minutes(t.yeouido)}`,
     `시청역 : ${minutes(t.cityHall)}`,
     `교통등급 : ${grade(grades.transit) || TODO}`,
+    `(등급 기준: ${criteriaLine(CRITERIA.transit)})`,
     '',
     '3. 학군 (기준: 인근 중학교 학업성취도)',
     `학군 : ${joinFilled(
@@ -55,9 +58,11 @@ export function reportText(view: ReportView, draft: ReportDraft): string {
       loc.school.achievement === null ? '' : `${loc.school.achievement}%`,
       grade(grades.school),
     )}`,
+    `(등급 기준: 학업성취도 ${criteriaLine(CRITERIA.school)})`,
     '',
     '4. 환경 (기준: 주변 1km 내 편의시설)',
     `환경 : ${joinFilled(...view.departmentStores, ...view.marts, grade(grades.environment))}`,
+    `(등급 기준: ${criteriaLine(CRITERIA.environment)})`,
     '',
     `입지분석한 아파트 가치판단 : ${text(loc.opinion)}`,
     '',

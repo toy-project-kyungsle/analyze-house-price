@@ -1,8 +1,10 @@
 <!--
   보고서의 항목 하나(직장, 교통 …). 제목·평가기준·등급을 머리에 두고,
   help 슬롯에는 어디서 어떻게 찾는지(가이드의 '상세 확인 방법')를 넣는다. help는 인쇄하지 않는다.
+  criteria(S·A·B·C 기준)는 인쇄에도 나오도록 help 밖에 둔다.
 -->
 <script setup lang="ts">
+import type { Criteria } from '#shared/report/criteria';
 import type { Grade } from '#shared/report/grades';
 
 defineProps<{
@@ -10,6 +12,7 @@ defineProps<{
   basis?: string;
   /** undefined면 등급 칸을 아예 두지 않는다. null이면 '입력하면 매겨져요' */
   grade?: Grade | null;
+  criteria?: Criteria;
 }>();
 </script>
 
@@ -23,6 +26,7 @@ defineProps<{
       <ReportGradeBadge v-if="grade !== undefined" :grade="grade" />
     </header>
     <slot />
+    <ReportGradeTable v-if="criteria" :rows="criteria" :active="grade" />
     <div v-if="$slots.help" class="help no-print">
       <slot name="help" />
     </div>

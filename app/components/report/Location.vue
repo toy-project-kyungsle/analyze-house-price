@@ -1,5 +1,6 @@
 <!-- PART1 입지분석(1주차). 구 단위로 직장·교통·학군·환경을 적으면 가이드 기준으로 등급을 매긴다. -->
 <script setup lang="ts">
+import { CRITERIA } from '#shared/report/criteria';
 import { distanceLabel, type NearbyPlace } from '#shared/report/nearby';
 
 const { draft, defaults, view, nearby } = useReport();
@@ -55,7 +56,7 @@ const transitSource = computed(() =>
 
 <template>
   <ReportPart :part="1" :week="1" title="입지분석">
-    <ReportItem title="1. 직장" basis="기준: 종사자수" :grade="grades.job">
+    <ReportItem title="1. 직장" basis="기준: 종사자수" :grade="grades.job" :criteria="CRITERIA.job">
       <label class="row">
         <span>{{ complex.sigungu }} 종사자수</span>
         <span class="field">
@@ -78,11 +79,10 @@ const transitSource = computed(() =>
         </template>
         <template v-else>직장 데이터는 1주차 강의 [교재 다운로드]에서 받을 수 있어요. 해당 구의 종사자수를 넣으면 등급이 매겨져요.</template>
         <ReportLinks :links="links.job" />
-        <ReportGradeTable :rows="['30만 명 이상', '20만 명 이상', '10만 명 이상', '그 외']" />
       </template>
     </ReportItem>
 
-    <ReportItem title="2. 교통" basis="기준: 주요 업무지구까지 대중교통 이동시간" :grade="grades.transit">
+    <ReportItem title="2. 교통" basis="기준: 주요 업무지구까지 대중교통 이동시간" :grade="grades.transit" :criteria="CRITERIA.transit">
       <div class="grid3">
         <label v-for="d in DESTINATIONS" :key="d.key" class="stack">
           <span>
@@ -106,11 +106,10 @@ const transitSource = computed(() =>
         <template v-else-if="defaults.transit">카카오 대중교통 길찾기의 가장 빠른 경로로 채웠어요. 출발 시각에 따라 달라질 수 있어 길찾기로 한 번 확인해 보세요.</template>
         <template v-else>카카오맵 길찾기에서 대중교통 시간을 확인하세요.</template> A등급은 둘 중 하나만 맞아도 돼요(강남 1시간 이내 또는 여의도·시청 30분 이내).
         <ReportLinks :links="links.transit" />
-        <ReportGradeTable :rows="['강남 30분 이내', '강남 1시간 이내\n부도심 30분 이내', '부도심 1시간 이내', '그 외']" />
       </template>
     </ReportItem>
 
-    <ReportItem title="3. 학군" basis="기준: 인근 중학교 학업성취도" :grade="grades.school">
+    <ReportItem title="3. 학군" basis="기준: 인근 중학교 학업성취도" :grade="grades.school" :criteria="CRITERIA.school">
       <div class="grid2">
         <label class="stack">
           <span>가장 가까운 중학교</span>
@@ -134,11 +133,10 @@ const transitSource = computed(() =>
         <a class="link" href="https://asil.kr/asil/" target="_blank" rel="noopener">아실 ↗</a>에서 [학군]을 고르고,
         지도에서 단지와 가장 가까운 중학교의 학업성취도를 확인하세요.
         <ReportLinks :links="links.school" />
-        <ReportGradeTable :rows="['95% 이상', '90% 이상', '85% 이상', '그 외']" />
       </template>
     </ReportItem>
 
-    <ReportItem title="4. 환경" basis="기준: 단지 반경 1km 안 편의시설" :grade="grades.environment">
+    <ReportItem title="4. 환경" basis="기준: 단지 반경 1km 안 편의시설" :grade="grades.environment" :criteria="CRITERIA.environment">
       <div class="grid2">
         <label class="stack">
           <span>백화점</span>
@@ -172,7 +170,6 @@ const transitSource = computed(() =>
         <a class="link" :href="kakaoSearch(`${complex.sigungu} 백화점`)" target="_blank" rel="noopener">‘{{ complex.sigungu }} 백화점’ ↗</a>으로 검색하고,
         대형마트는 카카오맵 [주변] 탭에서 찾아요. 1km 안인지는 카카오맵 [반경재기]로 확인해요.
         <ReportLinks :links="links.environment" />
-        <ReportGradeTable :rows="['백화점 2개 이상', '백화점 1개 이상', '대형마트 1개 이상', '그 외']" />
       </template>
     </ReportItem>
 

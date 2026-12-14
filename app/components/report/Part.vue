@@ -53,7 +53,6 @@ h2 {
   .part {
     padding: 0;
     box-shadow: none;
-    break-before: page;
   }
 }
 </style>

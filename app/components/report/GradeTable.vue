@@ -1,6 +1,9 @@
-<!-- 가이드의 등급 기준표. rows는 S·A·B·C 순서의 기준 문구(줄바꿈은 \n). -->
+<!-- 가이드의 등급 기준표. rows는 S·A·B·C 순서의 기준 문구(줄바꿈은 \n). active 등급 칸을 강조한다. 인쇄에도 나온다. -->
 <script setup lang="ts">
-defineProps<{ rows: [string, string, string, string] }>();
+import type { Criteria } from '#shared/report/criteria';
+import type { Grade } from '#shared/report/grades';
+
+defineProps<{ rows: Criteria; active?: Grade | null }>();
 
 const GRADES = ['S', 'A', 'B', 'C'] as const;
 </script>
@@ -14,7 +17,7 @@ const GRADES = ['S', 'A', 'B', 'C'] as const;
     </thead>
     <tbody>
       <tr>
-        <td v-for="(r, i) in rows" :key="i">{{ r }}</td>
+        <td v-for="(r, i) in rows" :key="i" :class="{ active: active === GRADES[i] }">{{ r }}</td>
       </tr>
     </tbody>
   </table>
@@ -23,7 +26,6 @@ const GRADES = ['S', 'A', 'B', 'C'] as const;
 <style scoped>
 .grades {
   width: 100%;
-  margin-top: 10px;
   border-collapse: separate;
   border-spacing: 4px;
   table-layout: fixed;
@@ -35,6 +37,11 @@ th {
   padding: 4px;
   border-radius: 6px;
   color: #fff;
+}
+
+td.active {
+  outline: 2px solid var(--ink);
+  font-weight: 700;
 }
 
 td {
@@ -59,5 +66,17 @@ td {
 
 .g-c {
   background: var(--grade-c);
+}
+
+@media print {
+  th,
+  td {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  td {
+    border: 1px solid #cfd4dc;
+  }
 }
 </style>

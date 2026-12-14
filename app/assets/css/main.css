@@ -244,11 +244,61 @@ select {
   color: var(--text-3);
 }
 
-/* ── 인쇄: 입력 칸 테두리를 없애 글처럼 보이게 ── */
+/* ── 인쇄: A4에 촘촘하게. 입력 칸 테두리를 없애 글처럼 보이게 ── */
+@page {
+  size: A4;
+  margin: 12mm 12mm 14mm;
+}
+
 @media print {
   body {
     background: #fff;
-    font-size: 12px;
+    font-size: 11px;
+  }
+
+  /* 화면용 카드 여백과 간격을 줄인다 */
+  main,
+  .document,
+  .part,
+  .cover {
+    margin: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+  }
+
+  .document {
+    gap: 14px !important;
+  }
+
+  .part .body,
+  .item {
+    gap: 8px !important;
+  }
+
+  h1 {
+    font-size: 20px !important;
+  }
+
+  h2 {
+    font-size: 16px !important;
+    margin: 0 !important;
+  }
+
+  h3 {
+    font-size: 13px !important;
+  }
+
+  /* 항목 하나(직장·교통 …)는 페이지 경계에서 쪼개지 않는다 */
+  .item,
+  table,
+  canvas {
+    break-inside: avoid;
+  }
+
+  /* 등급을 아직 못 매긴 안내 배지는 종이에 필요 없다 */
+  .badge--empty {
+    display: none;
   }
 
   .no-print {
