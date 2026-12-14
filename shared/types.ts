@@ -34,7 +34,7 @@ export interface Complex extends Omit<ComplexSummary, 'areas'> {
   types: AptType[];
   /** 건축물대장 총괄표제부 세대수. 못 찾았으면 없다 */
   households?: number;
-  /** 시군구 종사자수(통계청 전국사업체조사). 통계에 없는 구면 없다 */
+  /** 시군구 종사자수(고용노동부 사업체노동실태현황, 경기는 시 단위). 통계에 없는 구면 없다 */
   workers?: { value: number; year: string };
   /** 카카오 대중교통 길찾기로 잰 가장 빠른 경로(분). 아직 재지 않았으면 없다 */
   transit?: {

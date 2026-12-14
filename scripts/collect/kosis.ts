@@ -1,13 +1,5 @@
 // KOSIS 응답을 다루는 순수 함수. 네트워크 없이 테스트한다.
 
-export interface KosisTable {
-  TBL_ID: string;
-  TBL_NM: string;
-  STAT_NM?: string;
-  /** 마지막 자료 시점 '2023' */
-  END_PRD_DE?: string;
-}
-
 export interface KosisMeta {
   OBJ_ID: string;
   OBJ_NM: string;
@@ -20,25 +12,7 @@ export interface KosisMeta {
 /** 자료 한 줄. 분류는 C1·C2…, 이름은 C1_NM·C2_NM… */
 export type KosisRow = Record<string, string | undefined> & { DT?: string; PRD_DE?: string };
 
-// 산업만 나눈 표가 필요하다. 조직형태·규모·성별처럼 한 갈래가 더 붙은 표는 피한다
-const EXTRA_SPLIT = /조직형태|종사자규모|성별|지위|매출|사업체구분|대표자|창업/;
-
-/** 검색 결과에서 '시군구 × 산업 → 종사자수' 표. 새 자료가 있는 표, 이름이 짧은 표를 먼저 */
-export function chooseTable(tables: KosisTable[]): KosisTable | null {
-  return (
-    tables
-      .filter((t) => t.TBL_NM.includes('시군구') && t.TBL_NM.includes('종사자수'))
-      .filter((t) => !t.STAT_NM || t.STAT_NM.includes('사업체조사'))
-      .sort(
-        (a, b) =>
-          Number(EXTRA_SPLIT.test(a.TBL_NM)) - Number(EXTRA_SPLIT.test(b.TBL_NM)) ||
-          (b.END_PRD_DE ?? '').localeCompare(a.END_PRD_DE ?? '') ||
-          a.TBL_NM.length - b.TBL_NM.length,
-      )[0] ?? null
-  );
-}
-
-const TOTAL = /^(전체|계|합계|총계|전산업|전 산업|소계)/;
+const TOTAL = /^(전체|전규모|계|합계|총계|전산업|전 산업|소계)/;
 
 /**
  * 표 구성(meta)에서 부를 조건. 항목은 종사자수, 지역은 전부, 나머지 분류(산업 등)는 '전체' 하나.
@@ -57,21 +31,23 @@ export function pickParams(meta: KosisMeta[]): Record<string, string> {
   const params: Record<string, string> = { itmId: worker.ITM_ID };
   order.forEach((id, i) => {
     const values = meta.filter((m) => m.OBJ_ID === id);
-    const isRegion = values.some((m) => m.ITM_NM.includes('서울특별시'));
+    const isRegion = /지역|행정구역/.test(values[0]?.OBJ_NM ?? '');
     const total = values.find((m) => TOTAL.test(m.ITM_NM.trim())) ?? values.find((m) => !m.UP_ITM_ID) ?? values[0];
     params[`objL${i + 1}`] = isRegion ? 'ALL' : (total?.ITM_ID ?? 'ALL');
   });
   return params;
 }
 
-const SIDO: Record<string, string> = { 서울특별시: '서울', 인천광역시: '인천', 경기도: '경기' };
+/** '서울특별시'·'서  울'·'경기도' → '서울'·'경기'. 수도권이 아니면 undefined */
+const sidoOf = (name: string | undefined) =>
+  name ? ['서울', '인천', '경기'].find((s) => name.replace(/\s/g, '').startsWith(s)) : undefined;
 
 /**
  * 자료에서 수도권 시군구별 종사자수. 지역 코드는 위 단계 코드로 시작하므로(11 → 11060),
  * 시 아래 구는 '수원시 장안구'처럼 시 이름을 붙여 보고서 데이터의 이름과 맞춘다.
  */
 export function workersBySigungu(rows: KosisRow[]): { year: string; bySido: Record<string, Record<string, number>> } {
-  const col = ['C1', 'C2', 'C3', 'C4'].find((c) => rows.some((r) => r[`${c}_NM`]?.trim() === '서울특별시'));
+  const col = ['C1', 'C2', 'C3', 'C4'].find((c) => rows.some((r) => sidoOf(r[`${c}_NM`]) && r[c]?.length));
   if (!col) throw new Error('지역 분류를 찾지 못했어요');
 
   const regions = new Map<string, { name: string; value: number }>();
@@ -94,10 +70,10 @@ export function workersBySigungu(rows: KosisRow[]): { year: string; bySido: Reco
     if (!parent) continue;
     const parentName = regions.get(parent)!.name;
     const grand = parentOf(parent);
-    let sido = SIDO[parentName];
+    let sido = sidoOf(parentName);
     let full = name;
-    if (!sido && grand && SIDO[regions.get(grand)!.name]) {
-      sido = SIDO[regions.get(grand)!.name];
+    if (!sido && grand && sidoOf(regions.get(grand)!.name)) {
+      sido = sidoOf(regions.get(grand)!.name);
       full = `${parentName} ${name}`; // 코드로 시 아래 구임을 안다
     } else if (sido && name.endsWith('시')) {
       lastCity = name;

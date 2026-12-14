@@ -65,13 +65,14 @@ const transitSource = computed(() =>
             unit="명"
             placeholder="예) 146,383"
             :auto="defaults.workers"
-            :auto-source="complex.workers && `통계청 전국사업체조사 ${complex.workers.year}년`"
+            :auto-source="complex.workers && `고용노동부 사업체노동실태현황 ${complex.workers.year}년`"
           />
         </span>
       </label>
       <template #help>
         <template v-if="complex.workers">
-          통계청 전국사업체조사 {{ complex.workers.year }}년 {{ complex.sigungu }} 종사자수를 넣어 두었어요. 교재 자료와 다르면 고쳐 쓰세요.
+          고용노동부 사업체노동실태현황 {{ complex.workers.year }}년 종사자수를 넣어 두었어요(경기는 시 단위).
+          공공행정 등이 빠진 집계라 교재 자료(전국사업체조사)보다 작게 나와요. 교재 값이 있으면 그걸로 고쳐 쓰세요.
         </template>
         <template v-else>직장 데이터는 1주차 강의 [교재 다운로드]에서 받을 수 있어요. 해당 구의 종사자수를 넣으면 등급이 매겨져요.</template>
         <ReportLinks :links="links.job" />
