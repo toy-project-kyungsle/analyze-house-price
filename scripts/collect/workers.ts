@@ -1,18 +1,20 @@
 // 시군구별 종사자수(통계청 전국사업체조사)를 KOSIS에서 받아 data/workers.json에 둔다. 보고서 '직장' 칸의 기본값.
 //
-//   KOSIS_API_KEY=... npm run workers            표를 찾아 받는다
-//   KOSIS_API_KEY=... npm run workers -- --list  찾은 표 목록과 표 구성만 보여 준다
+//   npm run workers            표를 찾아 받는다(키는 .env의 KOSIS_API_KEY)
+//   npm run workers -- --list  찾은 표 목록과 표 구성도 보여 준다
 //
-// 1년에 한 번 바뀌는 자료라, 받은 지 30일이 안 됐으면 건너뛴다(--force로 다시 받기).
+// KOSIS는 해외 접속(GitHub Actions)을 막아서 국내 PC에서 돌리고, 결과(scripts/collect/workers.json)를 저장소에 커밋한다.
+// 1년에 한 번 바뀌는 자료라 새 조사 결과가 나왔을 때만 다시 돌리면 된다.
 // 표 ID를 박아 두지 않고 검색하는 이유: KOSIS 표 ID는 밖에서 확인할 길이 없고 해마다 새 표가 생기기도 한다.
 
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { parseArgs, ROOT } from './cli';
+import { envValue, parseArgs, ROOT } from './cli';
 import { chooseTable, pickParams, workersBySigungu, type KosisMeta, type KosisRow, type KosisTable } from './kosis';
 
 const HOST = 'https://kosis.kr/openapi';
-const FRESH_DAYS = 30;
+/** 저장소에 커밋하는 결과 파일 */
+export const WORKERS_FILE = join(ROOT, 'scripts', 'collect', 'workers.json');
 
 export interface WorkersFile {
   /** 기준 연도 '2023' */
@@ -36,16 +38,9 @@ async function get<T>(path: string, params: Record<string, string>): Promise<T> 
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
-  const key = process.env.KOSIS_API_KEY?.trim();
-  if (!key) return console.log('KOSIS_API_KEY가 없어 종사자수는 건너뛰어요');
-
-  const file = join(ROOT, 'data', 'workers.json');
-  if (!args.force && !args.list && existsSync(file)) {
-    const saved = JSON.parse(readFileSync(file, 'utf8')) as WorkersFile;
-    if (Date.now() - Date.parse(saved.at) < FRESH_DAYS * 86_400_000) {
-      return console.log(`종사자수: ${saved.year}년 자료를 ${saved.at.slice(0, 10)}에 받아 두었어요`);
-    }
-  }
+  const key = envValue('KOSIS_API_KEY');
+  if (!key) throw new Error('KOSIS_API_KEY가 없어요. .env에 넣어 주세요');
+  const file = WORKERS_FILE;
 
   const tables = await get<KosisTable[]>('statisticsSearch.do', {
     method: 'getList', apiKey: key, searchNm: '시군구 사업체수 종사자수', orgId: '101', resultCount: '50',

@@ -18,13 +18,20 @@ export function parseArgs(argv: string[]) {
   return args;
 }
 
-/** 환경변수 DATA_GO_KR_KEY, 없으면 .env에서 읽는다 */
-export function loadKey(): string {
-  if (process.env.DATA_GO_KR_KEY) return process.env.DATA_GO_KR_KEY.trim();
+/** 환경변수, 없으면 .env에서 읽는다 */
+export function envValue(name: string): string | null {
+  if (process.env[name]) return process.env[name]!.trim();
   const env = join(ROOT, '.env');
   if (existsSync(env)) {
-    const line = readFileSync(env, 'utf8').split('\n').find((l) => l.startsWith('DATA_GO_KR_KEY='));
-    if (line) return line.slice('DATA_GO_KR_KEY='.length).trim();
+    const line = readFileSync(env, 'utf8').split('\n').find((l) => l.startsWith(`${name}=`));
+    if (line) return line.slice(name.length + 1).trim() || null;
   }
+  return null;
+}
+
+/** 환경변수 DATA_GO_KR_KEY, 없으면 .env에서 읽는다 */
+export function loadKey(): string {
+  const key = envValue('DATA_GO_KR_KEY');
+  if (key) return key;
   throw new Error('DATA_GO_KR_KEY가 없어요. .env 파일이나 환경변수에 넣어 주세요');
 }
