@@ -5,7 +5,7 @@ import { loadWorkers, lookupWorkers, type WorkersFile } from './workers';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { areaInfo, complexRatio } from '../../shared/area';
-import type { AptType, Complex, ComplexSummary, DataIndex, Series } from '../../shared/types';
+import type { AptType, Complex, ComplexSummary, DataIndex, DataMeta, Series } from '../../shared/types';
 import { kstDate } from './client';
 import { regionOf } from './regions';
 import { cleanName, hasFloorTag } from './names';
@@ -266,7 +266,8 @@ export function buildAppData(dataRoot: string, out: string, from = '202101'): nu
   }
 
   index.sort((a, b) => a.name.localeCompare(b.name, 'ko'));
-  const data: DataIndex = { updatedAt: kstDate(), complexes: index };
-  writeFileSync(join(out, 'index.json'), JSON.stringify(data));
+  const meta: DataMeta = { updatedAt: kstDate() };
+  writeFileSync(join(out, 'meta.json'), JSON.stringify(meta));
+  writeFileSync(join(out, 'index.json'), JSON.stringify({ ...meta, complexes: index } satisfies DataIndex));
   return index.length;
 }

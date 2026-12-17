@@ -46,9 +46,14 @@ export interface Complex extends Omit<ComplexSummary, 'areas'> {
   };
 }
 
-export interface DataIndex {
+/** meta.json. 보고서는 기준일만 있으면 돼서, 큰 검색 목록(index.json)과 따로 둔다 */
+export interface DataMeta {
   /** 'YYYY-MM-DD' */
   updatedAt: string;
   sample?: boolean;
+}
+
+/** index.json. 기준일은 열려 있던 예전 화면이 읽을 수 있게 그대로 둔다 */
+export interface DataIndex extends DataMeta {
   complexes: ComplexSummary[];
 }

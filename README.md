@@ -97,6 +97,12 @@ public/data/            앱이 읽는 데이터 (생성물, 커밋하지 않음)
 
 ## 데이터 형식
 
+`public/data/meta.json`: 데이터 기준일. 보고서는 이것만 받고, 큰 검색 목록은 검색할 때만 받는다
+
+```json
+{ "updatedAt": "2026-12-09" }
+```
+
 `public/data/index.json`: 검색용 단지 목록
 
 ```json

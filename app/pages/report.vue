@@ -15,8 +15,8 @@ watch(
     state.value = { status: 'loading' };
     if (!key) return void (state.value = { status: 'error' });
     try {
-      const [complex, index] = await Promise.all([data.complex(key), data.index()]);
-      if (key === aptKey.value) state.value = { status: 'ready', complex, updatedAt: index.updatedAt };
+      const [complex, meta] = await Promise.all([data.complex(key), data.meta()]);
+      if (key === aptKey.value) state.value = { status: 'ready', complex, updatedAt: meta.updatedAt };
     } catch {
       if (key === aptKey.value) state.value = { status: 'error' };
     }

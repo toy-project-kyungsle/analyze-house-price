@@ -15,7 +15,8 @@ const OUT = `${ROOT}public/data`;
 const DATA = `${ROOT}data`;
 const args = process.argv.slice(2);
 
-if (args.includes('--if-missing') && existsSync(`${OUT}/index.json`)) process.exit(0);
+// meta.json이 없는 예전 생성물이면 새로 만든다
+if (args.includes('--if-missing') && existsSync(`${OUT}/meta.json`)) process.exit(0);
 
 if (!args.includes('--sample') && hasData(DATA)) {
   console.log(`실데이터: 단지 ${buildAppData(DATA, OUT)}곳 → public/data`);

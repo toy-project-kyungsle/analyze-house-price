@@ -3,7 +3,7 @@
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { monthRange, toIndex } from '../shared/month';
-import type { AptType, Complex, ComplexSummary, DataIndex } from '../shared/types';
+import type { AptType, Complex, ComplexSummary, DataIndex, DataMeta } from '../shared/types';
 
 const UPDATED_AT = '2026-12-08';
 const MONTHS = monthRange('202101', '202611');
@@ -138,8 +138,9 @@ export function writeSample(out: string): number {
     const complex: Complex = { key, name, sido, sigungu, dong, year, types };
     writeFileSync(join(out, 'apt', `${key}.json`), JSON.stringify(complex));
   });
-  const dataIndex: DataIndex = { updatedAt: UPDATED_AT, sample: true, complexes: index };
-  writeFileSync(join(out, 'index.json'), JSON.stringify(dataIndex));
+  const meta: DataMeta = { updatedAt: UPDATED_AT, sample: true };
+  writeFileSync(join(out, 'meta.json'), JSON.stringify(meta));
+  writeFileSync(join(out, 'index.json'), JSON.stringify({ ...meta, complexes: index } satisfies DataIndex));
 
   return index.length;
 }
