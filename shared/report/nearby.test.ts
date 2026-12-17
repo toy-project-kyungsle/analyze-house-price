@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { splitNames } from './draft';
 import {
-  departmentStores, distanceLabel, nearestDepartmentStore, marts, namesText, nearestMiddleSchool, type KakaoPlace,
+  departmentStores, DESTINATIONS, distanceLabel, nearestDepartmentStore, marts, namesText, nearestMiddleSchool,
+  transitRouteUrl, type KakaoPlace,
 } from './nearby';
 
 const place = (place_name: string, category_name: string, distance: number): KakaoPlace => ({
@@ -61,5 +62,24 @@ describe('주변 시설 거르기', () => {
   test('거리 표시', () => {
     expect(distanceLabel(820)).toBe('820m');
     expect(distanceLabel(1200)).toBe('1.2km');
+  });
+});
+
+describe('카카오맵 길찾기 링크', () => {
+  const gangnam = DESTINATIONS[0];
+
+  test('단지 좌표가 있으면 출발·도착을 다 채운 대중교통 길찾기', () => {
+    expect(transitRouteUrl(gangnam, { name: '래미안 대치팰리스', lat: 37.4945, lng: 127.0632 })).toBe(
+      `https://map.kakao.com/link/by/traffic/${encodeURIComponent('래미안 대치팰리스')},37.4945,127.0632/${encodeURIComponent('강남역')},37.498086,127.028001`,
+    );
+  });
+
+  test('단지 좌표를 모르면 도착지만 채운다', () => {
+    expect(transitRouteUrl(gangnam, null)).toBe(`https://map.kakao.com/link/to/${encodeURIComponent('강남역')},37.498086,127.028001`);
+  });
+
+  test('이름의 쉼표·빗금이 좌표 칸을 깨지 않는다', () => {
+    const url = transitRouteUrl(gangnam, { name: '한신1,2차/상가', lat: 37.5, lng: 127 });
+    expect(url).toContain(`/${encodeURIComponent('한신1 2차 상가')},37.5,127/`);
   });
 });

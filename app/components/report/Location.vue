@@ -1,18 +1,14 @@
 <!-- PART1 입지분석(1주차). 구 단위로 직장·교통·학군·환경을 적으면 가이드 기준으로 등급을 매긴다. -->
 <script setup lang="ts">
 import { CRITERIA } from '#shared/report/criteria';
-import { distanceLabel, type NearbyPlace } from '#shared/report/nearby';
+import { DESTINATIONS, distanceLabel, transitRouteUrl, type NearbyPlace } from '#shared/report/nearby';
 
 const { draft, defaults, view, nearby } = useReport();
 const loc = computed(() => draft.value.location);
 const complex = computed(() => view.value.complex);
 const grades = computed(() => view.value.grades);
 
-const DESTINATIONS = [
-  { key: 'gangnam', label: '강남역', placeholder: '예) 49' },
-  { key: 'yeouido', label: '여의도역', placeholder: '예) 45' },
-  { key: 'cityHall', label: '시청역', placeholder: '예) 32' },
-] as const;
+const PLACEHOLDER = { gangnam: '예) 49', yeouido: '예) 45', cityHall: '예) 32' } as const;
 
 /** 카카오맵이 찾은 곳과 거리. 자동으로 채운 값이 무엇을 보고 채웠는지 알려 준다 */
 const found = computed(() => (nearby.value.status === 'ready' ? nearby.value.found : null));
@@ -21,8 +17,11 @@ const withDistance = (list: NearbyPlace[]) =>
 const KAKAO = '카카오맵 검색';
 const TRANSIT_SOURCE = '카카오 대중교통 길찾기';
 
-const kakaoRoute = (to: string) =>
-  `https://map.kakao.com/?sName=${encodeURIComponent(complex.value.name)}&eName=${encodeURIComponent(to)}`;
+/** 카카오맵이 단지 위치를 찾았으면 출발지(단지)·도착지(역)가 채워진 대중교통 길찾기로 연다 */
+const home = computed(() =>
+  nearby.value.status === 'ready' ? { name: complex.value.name, ...nearby.value.center } : null,
+);
+const kakaoRoute = (to: (typeof DESTINATIONS)[number]) => transitRouteUrl(to, home.value);
 const kakaoSearch = (q: string) => `https://map.kakao.com/?q=${encodeURIComponent(q)}`;
 
 /** 항목마다 직접 확인하러 갈 사이트 */
@@ -35,7 +34,7 @@ const links = computed(() => {
         ? [{ label: '서울 열린데이터 사업체현황', href: 'https://data.seoul.go.kr/dataList/DT201004C010009/S/2/datasetView.do' }]
         : []),
     ],
-    transit: DESTINATIONS.map((d) => ({ label: `카카오맵 ${d.label} 길찾기`, href: kakaoRoute(d.label) })),
+    transit: DESTINATIONS.map((d) => ({ label: `카카오맵 ${d.name} 길찾기`, href: kakaoRoute(d) })),
     school: [
       { label: '아실 학군', href: 'https://asil.kr/asil/' },
       { label: '학교알리미', href: 'https://www.schoolinfo.go.kr/' },
@@ -86,14 +85,14 @@ const transitSource = computed(() =>
       <div class="grid3">
         <label v-for="d in DESTINATIONS" :key="d.key" class="stack">
           <span>
-            {{ d.label }}
-            <a class="link no-print" :href="kakaoRoute(d.label)" target="_blank" rel="noopener">길찾기 ↗</a>
+            {{ d.name }}
+            <a class="link no-print" :href="kakaoRoute(d)" target="_blank" rel="noopener">길찾기 ↗</a>
           </span>
           <FormNumberField
             v-model="loc.transit[d.key]"
-            :label="`${d.label}까지 분`"
+            :label="`${d.name}까지 분`"
             unit="분"
-            :placeholder="d.placeholder"
+            :placeholder="PLACEHOLDER[d.key]"
             :auto="defaults.transit?.[d.key]"
             :auto-source="transitSource"
           />

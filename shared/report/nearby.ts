@@ -87,3 +87,29 @@ export function namesText(places: NearbyPlace[]): string {
 export function distanceLabel(m: number): string {
   return m < 1000 ? `${Math.round(m)}m` : `${(m / 1000).toFixed(1)}km`;
 }
+
+/** 업무지구 역. 좌표는 카카오 장소 검색 값(시청역은 2호선 쪽) */
+export const DESTINATIONS = [
+  { key: 'gangnam', name: '강남역', lat: 37.498086, lng: 127.028001 },
+  { key: 'yeouido', name: '여의도역', lat: 37.521775, lng: 126.924398 },
+  { key: 'cityHall', name: '시청역', lat: 37.563682, lng: 126.975598 },
+] as const;
+
+interface RoutePoint {
+  name: string;
+  lat: number;
+  lng: number;
+}
+
+/** 링크는 '이름,위도,경도'로 나누므로 이름의 쉼표·빗금은 빈칸으로 바꾼다 */
+const point = (p: RoutePoint) => `${encodeURIComponent(p.name.replace(/[,/]/g, ' ').trim())},${p.lat},${p.lng}`;
+
+/**
+ * 카카오맵 대중교통 길찾기 링크. 출발지(단지) 좌표가 있으면 출발·도착이 다 채워진 결과가 열리고,
+ * 아직 모르면 도착지만 채워 연다(출발지는 카카오맵에서 고른다)
+ */
+export function transitRouteUrl(to: RoutePoint, from?: RoutePoint | null): string {
+  return from
+    ? `https://map.kakao.com/link/by/traffic/${point(from)}/${point(to)}`
+    : `https://map.kakao.com/link/to/${point(to)}`;
+}
