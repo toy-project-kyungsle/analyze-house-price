@@ -21,6 +21,10 @@ const HOST = 'https://dapi.kakao.com';
 const INTERVAL_MS = { route: 250, local: 70 }; // 길찾기 초당 4건, 장소 검색 초당 14건
 /** 역까지 이 거리보다 멀면 역 기준으로 추정하지 않는다(m) */
 const MAX_WALK_M = 1500;
+/** 목적지 역에서 이만큼 안이면 길찾기 대신 걷는 시간으로 본다(m). 강남역에서 강남역처럼 경로가 안 나온다 */
+const NEAR_TARGET_M = 1000;
+/** 네트워크 오류·카카오 서버 오류(5xx)는 이만큼 시도한다 */
+const RETRIES = 4;
 const DESTINATIONS = { gangnam: '강남역 2호선', yeouido: '여의도역 5호선', cityHall: '시청역 1호선' } as const;
 type Destination = keyof typeof DESTINATIONS;
 
@@ -82,6 +86,22 @@ export function walkMinutes(meters: number): number {
   return Math.ceil((meters * 1.3) / 67);
 }
 
+/** 두 좌표 사이 직선거리(m) */
+export function distanceM(a: Coord, b: Coord): number {
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const [lat1, lat2] = [rad(Number(a.y)), rad(Number(b.y))];
+  const dLat = lat2 - lat1;
+  const dLng = rad(Number(b.x) - Number(a.x));
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
+  return 2 * 6_371_000 * Math.asin(Math.sqrt(h));
+}
+
+/** 목적지 역 바로 옆이면 걷는 시간(분), 아니면 null(길찾기로 잰다) */
+export function nearTargetMinutes(from: Coord, target: Coord): number | null {
+  const m = distanceM(from, target);
+  return m <= NEAR_TARGET_M ? walkMinutes(m) : null;
+}
+
 /** 역 시간에 걷는 시간을 더한 단지 시간. 역 시간을 못 잰 곳은 null */
 export function estimateFromStation(
   station: { gangnam: number | null; yeouido: number | null; cityHall: number | null },
@@ -106,6 +126,9 @@ type NearStore = Record<string, { home: Coord | null; station: NearStation | nul
 /** 역 id → 업무지구까지 시간 */
 type StationStore = Record<string, { name: string } & Pick<TransitEntry, Destination | 'at'>>;
 
+/** 키 문제나 한도 초과. 다시 불러도 소용없다 */
+class KakaoRejected extends Error {}
+
 class Kakao {
   private next = { route: 0, local: 0 };
   constructor(
@@ -113,22 +136,35 @@ class Kakao {
     private budget: { route: KakaoBudget; local: KakaoBudget },
   ) {}
 
+  /**
+   * 네트워크 오류·5xx는 잠깐 쉬고 다시 해 본다. 한 번 끊겼다고 그날 예산을 버리지 않고,
+   * 서버 오류를 '경로 없음'(null)으로 저장해 다시 재지 않는 일도 없게 한다. 끝내 안 되면 던진다
+   */
   private async get(budget: KakaoBudget, path: string, params: Record<string, string>) {
-    budget.take();
     const lane = budget === this.budget.route ? 'route' : 'local';
-    const wait = this.next[lane] - Date.now();
-    this.next[lane] = Math.max(Date.now(), this.next[lane]) + INTERVAL_MS[lane];
-    if (wait > 0) await sleep(wait);
-    const res = await fetch(`${HOST}${path}?${new URLSearchParams(params)}`, {
-      headers: { Authorization: `KakaoAK ${this.key}` },
-      signal: AbortSignal.timeout(20_000),
-    });
-    // 한도 초과·키 문제는 더 불러도 소용없으니 바로 멈춘다
-    if (res.status === 401 || res.status === 403 || res.status === 429) {
-      throw new Error(`카카오가 거절했어요 (HTTP ${res.status}): ${(await res.text()).slice(0, 200)}`);
+    for (let attempt = 1; ; attempt++) {
+      budget.take();
+      const wait = this.next[lane] - Date.now();
+      this.next[lane] = Math.max(Date.now(), this.next[lane]) + INTERVAL_MS[lane];
+      if (wait > 0) await sleep(wait);
+      try {
+        const res = await fetch(`${HOST}${path}?${new URLSearchParams(params)}`, {
+          headers: { Authorization: `KakaoAK ${this.key}` },
+          signal: AbortSignal.timeout(20_000),
+        });
+        // 한도 초과·키 문제는 더 불러도 소용없으니 바로 멈춘다
+        if (res.status === 401 || res.status === 403 || res.status === 429) {
+          throw new KakaoRejected(`카카오가 거절했어요 (HTTP ${res.status}): ${(await res.text()).slice(0, 200)}`);
+        }
+        if (res.status >= 500) throw new Error(`HTTP ${res.status}`);
+        if (!res.ok) return null;
+        return await res.json();
+      } catch (e) {
+        if (e instanceof KakaoRejected || attempt >= RETRIES) throw e;
+        console.warn(`  ! 카카오 ${path} 다시 시도 ${attempt}/${RETRIES - 1}: ${(e as Error).message}`);
+        await sleep(1000 * 2 ** attempt);
+      }
     }
-    if (!res.ok) return null;
-    return res.json();
   }
 
   async locate(query: string, keyword = false): Promise<Coord | null> {
@@ -211,10 +247,21 @@ async function main() {
     }
     const measure = async (from: Coord) => {
       const out = { gangnam: null, yeouido: null, cityHall: null } as Pick<TransitEntry, Destination>;
-      for (const k of Object.keys(targets) as Destination[]) out[k] = await kakao.minutes(from, targets[k]);
+      for (const k of Object.keys(targets) as Destination[]) {
+        out[k] = nearTargetMinutes(from, targets[k]) ?? (await kakao.minutes(from, targets[k]));
+      }
       return out;
     };
     const perTrip = Object.keys(DESTINATIONS).length;
+
+    // 예전에 목적지 역 자신(강남역→강남역)을 재서 비어 있던 역 시간을 걷는 시간으로 채운다
+    for (const v of Object.values(near)) {
+      const saved = v.station && stations[v.station.id];
+      if (!saved) continue;
+      for (const k of Object.keys(targets) as Destination[]) {
+        if (saved[k] === null) saved[k] = nearTargetMinutes(v.station!, targets[k]);
+      }
+    }
 
     // 1. 단지 좌표와 가까운 역
     const toLocate = all.filter((j) => !near[j.seq] && !measured(j.seq));

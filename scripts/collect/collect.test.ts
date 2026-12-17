@@ -257,6 +257,20 @@ describe('역 기준 교통 추정', () => {
   });
 });
 
+describe('목적지 역 바로 옆', () => {
+  test('1km 안이면 길찾기 대신 걷는 시간, 멀면 null', async () => {
+    const { distanceM, nearTargetMinutes } = await import('./transit');
+    const gangnam2 = { x: '127.02800140627488', y: '37.49808633653005' }; // 강남역 2호선
+    const shinbundang = { x: '127.028185245594', y: '37.4967771303817' }; // 강남역 신분당선
+    const yeoksam = { x: '127.036377', y: '37.500622' }; // 역삼역, 약 800m
+    expect(Math.round(distanceM(gangnam2, shinbundang))).toBe(146);
+    expect(nearTargetMinutes(gangnam2, gangnam2)).toBe(0);
+    expect(nearTargetMinutes(shinbundang, gangnam2)).toBe(3);
+    expect(nearTargetMinutes(yeoksam, gangnam2)).toBeGreaterThan(10);
+    expect(nearTargetMinutes({ x: '126.924398', y: '37.521775' }, gangnam2)).toBeNull(); // 여의도역
+  });
+});
+
 describe('단지에서 직접 잴 순서', () => {
   test('값이 없는 단지 먼저, 추정만 있는 단지 다음, 직접 잰 단지는 빼고 거래 많은 순을 지킨다', async () => {
     const { directOrder } = await import('./transit');
