@@ -257,6 +257,24 @@ describe('역 기준 교통 추정', () => {
   });
 });
 
+describe('단지에서 직접 잴 순서', () => {
+  test('값이 없는 단지 먼저, 추정만 있는 단지 다음, 직접 잰 단지는 빼고 거래 많은 순을 지킨다', async () => {
+    const { directOrder } = await import('./transit');
+    const jobs = ['est-busy', 'none-busy', 'measured', 'est-quiet', 'failed-old', 'failed-new', 'none-quiet'].map((seq) => ({ seq }));
+    const t = (v: number | null, at: string, est?: boolean) => ({ gangnam: v, yeouido: v, cityHall: v, at, est });
+    const transit = {
+      'est-busy': t(40, '2026-12-16', true),
+      measured: t(35, '2026-12-01'),
+      'est-quiet': t(50, '2026-12-16', true),
+      'failed-old': t(null, '2026-11-01'),
+      'failed-new': t(null, '2026-12-10'),
+    };
+    expect(directOrder(jobs, transit, '2026-12-17').map((j) => j.seq)).toEqual([
+      'none-busy', 'failed-old', 'none-quiet', 'est-busy', 'est-quiet',
+    ]);
+  });
+});
+
 describe('K-apt 단지 짝짓기', () => {
   test('이름이 조금 달라도 같은 단지, 번호가 다르면 다른 단지', async () => {
     const { matchKapt, normName } = await import('./kapt');

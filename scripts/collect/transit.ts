@@ -7,7 +7,7 @@
 //   1. (장소 검색, 하루 10만 건) 단지 좌표와 가장 가까운 지하철역을 찾아 둔다
 //   2. (길찾기) 역마다 업무지구까지 시간을 잰다. 역은 수백 곳이라 며칠이면 끝난다
 //   3. 단지 시간 = 역 시간 + 역까지 걷는 시간(추정). 역이 1.5km보다 멀면(버스 동네) 추정하지 않는다
-//   4. 길찾기 예산이 남으면 거래 많은 단지부터 단지에서 직접 잰 값으로 바꾼다
+//   4. 길찾기 예산이 남으면 단지에서 직접 잰다. 값이 아예 없는 단지(역이 먼 동네)부터, 그다음 거래 많은 단지부터
 // 출발 시각을 정할 수 없어 부르는 시각 기준이다. 그래서 낮(Actions 11시 KST)에 돌린다.
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -58,6 +58,23 @@ export function fastestMinutes(body: { status?: string; routes?: { properties?: 
   if (body.status !== 'OK' || !body.routes?.length) return null;
   const secs = body.routes.map((r) => r.properties?.totalTime).filter((t): t is number => typeof t === 'number' && t > 0);
   return secs.length ? Math.round(Math.min(...secs) / 60) : null;
+}
+
+/** 직접 쟀는데 경로를 하나도 못 찾은 단지는 이만큼 지나야 다시 잰다(일) */
+const RETRY_DAYS = 30;
+
+const hasTime = (e?: TransitEntry) => !!e && (e.gangnam ?? e.yeouido ?? e.cityHall) !== null;
+
+/**
+ * 4단계에서 단지에서 직접 잴 순서. 직접 잰 단지는 빼고, 값이 아예 없는 단지를 먼저, 역 기준 추정만 있는 단지를 다음에 둔다.
+ * 같은 무리 안에서는 받은 순서(거래 많은 순)를 지킨다. 경로를 못 찾은 단지에 날마다 예산을 쓰지 않도록
+ * 직접 쟀는데 모두 null이었던 곳은 RETRY_DAYS가 지나야 다시 넣는다
+ */
+export function directOrder<T extends { seq: string }>(jobs: T[], transit: Record<string, TransitEntry>, today: string): T[] {
+  const days = (day: string) => (Date.parse(today) - Date.parse(day)) / 86_400_000;
+  const done = (e?: TransitEntry) => !!e && !e.est && (hasTime(e) || days(e.at) < RETRY_DAYS);
+  const todo = jobs.filter((j) => !done(transit[j.seq]));
+  return [...todo.filter((j) => !hasTime(transit[j.seq])), ...todo.filter((j) => hasTime(transit[j.seq]))];
 }
 
 /** 단지에서 역까지 걷는 시간(분). 직선거리의 1.3배를 분당 67m로 걷는다고 본다 */
@@ -243,13 +260,16 @@ async function main() {
     }
     console.log(`교통 3단계: 역 기준으로 추정한 단지 ${est}곳`);
 
-    // 4. 남은 길찾기 예산으로 거래 많은 단지부터 직접 잰다
+    // 4. 남은 길찾기 예산으로 값이 없는 단지(역이 먼 동네)부터, 그다음 거래 많은 단지부터 직접 잰다
+    const order = directOrder(all.filter((j) => near[j.seq]?.home), transit, today);
+    const empty = order.filter((j) => !hasTime(transit[j.seq])).length;
+    console.log(`교통 4단계: 직접 잴 단지 ${order.length}곳 (값이 없는 곳 ${empty}곳)`);
     let exact = 0;
-    for (const j of all) {
+    for (const j of order) {
       if (routeBudget.left() < perTrip) break;
-      const home = near[j.seq]?.home;
-      if (measured(j.seq) || !home) continue;
-      transit[j.seq] = { ...(await measure(home)), at: today };
+      const got = { ...(await measure(near[j.seq]!.home!)), at: today };
+      // 경로를 못 찾았으면 있던 추정값은 그대로 둔다
+      if (hasTime(got) || !hasTime(transit[j.seq])) transit[j.seq] = got;
       exact++;
     }
     console.log(`교통 4단계: 단지에서 직접 잰 곳 ${exact}곳`);
