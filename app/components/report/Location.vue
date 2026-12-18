@@ -100,7 +100,7 @@ const transitSource = computed(() =>
       </div>
       <template #help>
         <template v-if="defaults.transit?.via">
-          {{ defaults.transit.via }}에서 잰 카카오 대중교통 시간에 역까지 걷는 시간을 더한 추정이에요. 단지에서 직접 잰 값으로 차츰 바뀌어요.
+          {{ defaults.transit.via }}에서 잰 카카오 대중교통 시간에 역까지 걷는 시간과 역에 들어가는 시간을 더한 추정이에요. 단지에서 직접 잰 값으로 차츰 바뀌어요.
         </template>
         <template v-else-if="defaults.transit">카카오 대중교통 길찾기의 가장 빠른 경로로 채웠어요. 출발 시각에 따라 달라질 수 있어 길찾기로 한 번 확인해 보세요.</template>
         <template v-else>카카오맵 길찾기에서 대중교통 시간을 확인하세요.</template> A등급은 둘 중 하나만 맞아도 돼요(강남 1시간 이내 또는 여의도·시청 30분 이내).

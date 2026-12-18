@@ -6,8 +6,9 @@
 // 길찾기 무료 한도는 하루 1,000건뿐이라 단지 1.7만 곳을 하나씩 재면 두 달이 걸린다. 그래서
 //   1. (장소 검색, 하루 10만 건) 단지 좌표와 가장 가까운 지하철역을 찾아 둔다
 //   2. (길찾기) 역마다 업무지구까지 시간을 잰다. 역은 수백 곳이라 며칠이면 끝난다
-//   3. 단지 시간 = 역 시간 + 역까지 걷는 시간(추정). 역이 1.5km보다 멀면(버스 동네) 추정하지 않는다
-//   4. 길찾기 예산이 남으면 단지에서 직접 잰다. 값이 아예 없는 단지(역이 먼 동네)부터, 그다음 거래 많은 단지부터
+//   3. 단지 시간 = 역 시간 + 역까지 걷는 시간(추정) + 역에 들어가는 시간. 역이 1.5km보다 멀면(버스 동네) 추정하지 않는다
+//   4. 길찾기 예산이 남으면 단지에서 직접 잰다. 값이 아예 없는 단지(역이 먼 동네)부터, 그다음 거래 많은 단지부터.
+//      다만 매일 CHECK_PER_DAY곳은 추정값이 있는 단지를 먼저 잰다. 직접 잰 값과 추정을 견줘 3단계 식을 검증하려고
 // 출발 시각을 정할 수 없어 부르는 시각 기준이다. 그래서 낮(Actions 11시 KST)에 돌린다.
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -23,6 +24,14 @@ const INTERVAL_MS = { route: 250, local: 70 }; // 길찾기 초당 4건, 장소 
 const MAX_WALK_M = 1500;
 /** 목적지 역에서 이만큼 안이면 길찾기 대신 걷는 시간으로 본다(m). 강남역에서 강남역처럼 경로가 안 나온다 */
 const NEAR_TARGET_M = 1000;
+/**
+ * 역 기준 추정에 더하는 시간(분). 역 좌표에서 출발한 길찾기에는 역에 들어가 타는 곳까지 가는 시간이 거의 없다.
+ * 아직 자료가 없어 정한 임시값이다. 매 실행 끝의 '추정 검증' 로그가 직접 잰 값과의 차이(중앙값)를 알려 주니,
+ * 그 값이 0에서 멀면 그만큼 고친다
+ */
+export const STATION_ENTRY_MIN = 3;
+/** 4단계에서 날마다 추정값이 있는 단지를 먼저 직접 잴 곳 수(검증 표본). 3곳씩 재니 길찾기 90건 */
+const CHECK_PER_DAY = 30;
 /** 네트워크 오류·카카오 서버 오류(5xx)는 이만큼 시도한다 */
 const RETRIES = 4;
 const DESTINATIONS = { gangnam: '강남역 2호선', yeouido: '여의도역 5호선', cityHall: '시청역 1호선' } as const;
@@ -71,14 +80,21 @@ const hasTime = (e?: TransitEntry) => !!e && (e.gangnam ?? e.yeouido ?? e.cityHa
 
 /**
  * 4단계에서 단지에서 직접 잴 순서. 직접 잰 단지는 빼고, 값이 아예 없는 단지를 먼저, 역 기준 추정만 있는 단지를 다음에 둔다.
+ * 다만 추정만 있는 단지 앞쪽 checks곳은 맨 앞에 둔다(추정 검증 표본).
  * 같은 무리 안에서는 받은 순서(거래 많은 순)를 지킨다. 경로를 못 찾은 단지에 날마다 예산을 쓰지 않도록
  * 직접 쟀는데 모두 null이었던 곳은 RETRY_DAYS가 지나야 다시 넣는다
  */
-export function directOrder<T extends { seq: string }>(jobs: T[], transit: Record<string, TransitEntry>, today: string): T[] {
+export function directOrder<T extends { seq: string }>(
+  jobs: T[],
+  transit: Record<string, TransitEntry>,
+  today: string,
+  checks = 0,
+): T[] {
   const days = (day: string) => (Date.parse(today) - Date.parse(day)) / 86_400_000;
   const done = (e?: TransitEntry) => !!e && !e.est && (hasTime(e) || days(e.at) < RETRY_DAYS);
   const todo = jobs.filter((j) => !done(transit[j.seq]));
-  return [...todo.filter((j) => !hasTime(transit[j.seq])), ...todo.filter((j) => hasTime(transit[j.seq]))];
+  const estimated = todo.filter((j) => hasTime(transit[j.seq]));
+  return [...estimated.slice(0, checks), ...todo.filter((j) => !hasTime(transit[j.seq])), ...estimated.slice(checks)];
 }
 
 /** 단지에서 역까지 걷는 시간(분). 직선거리의 1.3배를 분당 67m로 걷는다고 본다 */
@@ -102,12 +118,12 @@ export function nearTargetMinutes(from: Coord, target: Coord): number | null {
   return m <= NEAR_TARGET_M ? walkMinutes(m) : null;
 }
 
-/** 역 시간에 걷는 시간을 더한 단지 시간. 역 시간을 못 잰 곳은 null */
+/** 역 시간에 걷는 시간과 역에 들어가는 시간을 더한 단지 시간. 역 시간을 못 잰 곳은 null */
 export function estimateFromStation(
   station: { gangnam: number | null; yeouido: number | null; cityHall: number | null },
   walkM: number,
 ): Pick<TransitEntry, Destination> {
-  const w = walkMinutes(walkM);
+  const w = walkMinutes(walkM) + STATION_ENTRY_MIN;
   const add = (m: number | null) => (m === null ? null : m + w);
   return { gangnam: add(station.gangnam), yeouido: add(station.yeouido), cityHall: add(station.cityHall) };
 }
@@ -125,6 +141,44 @@ interface NearStation {
 type NearStore = Record<string, { home: Coord | null; station: NearStation | null; at: string }>;
 /** 역 id → 업무지구까지 시간 */
 type StationStore = Record<string, { name: string } & Pick<TransitEntry, Destination | 'at'>>;
+
+/**
+ * 추정 검증. 단지에서 직접 잰 곳마다 '역 기준으로 추정했다면 몇 분이었을지'를 다시 셈해 직접 잰 값과 견준다.
+ * 목적지 역 1km 안(걷는 시간으로 채운 값)은 길찾기가 아니라서 뺀다.
+ * diff는 (직접 − 추정)의 중앙값: +면 추정이 짧게(빠르게) 나온다는 뜻이고, 그만큼 STATION_ENTRY_MIN을 늘리면 된다
+ */
+export function checkEstimates(
+  transit: Record<string, TransitEntry>,
+  near: NearStore,
+  stations: StationStore,
+  targets: Record<Destination, Coord>,
+): { complexes: number; pairs: number; diff: number | null; meanAbs: number | null; within5: number | null } {
+  const diffs: number[] = [];
+  const seqs = new Set<string>();
+  for (const [seq, e] of Object.entries(transit)) {
+    const v = near[seq];
+    const st = v?.station;
+    if (e.est || !v?.home || !st || st.walkM > MAX_WALK_M || !stations[st.id]) continue;
+    const est = estimateFromStation(stations[st.id]!, st.walkM);
+    for (const k of Object.keys(targets) as Destination[]) {
+      const [direct, guess] = [e[k], est[k]];
+      if (direct === null || guess === null) continue;
+      if (distanceM(v.home, targets[k]) <= NEAR_TARGET_M || distanceM(st, targets[k]) <= NEAR_TARGET_M) continue;
+      diffs.push(direct - guess);
+      seqs.add(seq);
+    }
+  }
+  if (!diffs.length) return { complexes: 0, pairs: 0, diff: null, meanAbs: null, within5: null };
+  const sorted = [...diffs].sort((a, b) => a - b);
+  const mid = sorted.length >> 1;
+  return {
+    complexes: seqs.size,
+    pairs: diffs.length,
+    diff: sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2,
+    meanAbs: diffs.reduce((s, d) => s + Math.abs(d), 0) / diffs.length,
+    within5: diffs.filter((d) => Math.abs(d) <= 5).length / diffs.length,
+  };
+}
 
 /** 키 문제나 한도 초과. 다시 불러도 소용없다 */
 class KakaoRejected extends Error {}
@@ -308,7 +362,7 @@ async function main() {
     console.log(`교통 3단계: 역 기준으로 추정한 단지 ${est}곳`);
 
     // 4. 남은 길찾기 예산으로 값이 없는 단지(역이 먼 동네)부터, 그다음 거래 많은 단지부터 직접 잰다
-    const order = directOrder(all.filter((j) => near[j.seq]?.home), transit, today);
+    const order = directOrder(all.filter((j) => near[j.seq]?.home), transit, today, CHECK_PER_DAY);
     const empty = order.filter((j) => !hasTime(transit[j.seq])).length;
     console.log(`교통 4단계: 직접 잴 단지 ${order.length}곳 (값이 없는 곳 ${empty}곳)`);
     let exact = 0;
@@ -320,6 +374,15 @@ async function main() {
       exact++;
     }
     console.log(`교통 4단계: 단지에서 직접 잰 곳 ${exact}곳`);
+
+    const c = checkEstimates(transit, near, stations, targets);
+    console.log(
+      c.diff === null
+        ? '추정 검증: 아직 역 근처에서 직접 잰 단지가 없어요'
+        : `추정 검증: 직접 잰 단지 ${c.complexes}곳(${c.pairs}건)과 견주면 직접 − 추정 중앙값 ${c.diff > 0 ? '+' : ''}${c.diff}분 ` +
+            `· 평균 차이 ${c.meanAbs!.toFixed(1)}분 · ±5분 안 ${Math.round(c.within5! * 100)}% ` +
+            `(역에 들어가는 시간 ${STATION_ENTRY_MIN}분 포함. 중앙값이 0에서 멀면 그만큼 고친다)`,
+    );
   } finally {
     save();
   }

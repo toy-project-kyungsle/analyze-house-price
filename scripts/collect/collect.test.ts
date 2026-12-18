@@ -246,14 +246,46 @@ describe('교통 시간', async () => {
 });
 
 describe('역 기준 교통 추정', () => {
-  test('걷는 시간을 더하고, 못 잰 곳은 비운다', async () => {
-    const { estimateFromStation, walkMinutes } = await import('./transit');
+  test('걷는 시간과 역에 들어가는 시간을 더하고, 못 잰 곳은 비운다', async () => {
+    const { estimateFromStation, walkMinutes, STATION_ENTRY_MIN } = await import('./transit');
     expect(walkMinutes(500)).toBe(10); // 500m × 1.3 ÷ 67m/분
     expect(estimateFromStation({ gangnam: 30, yeouido: null, cityHall: 40 }, 500)).toEqual({
-      gangnam: 40,
+      gangnam: 40 + STATION_ENTRY_MIN,
       yeouido: null,
-      cityHall: 50,
+      cityHall: 50 + STATION_ENTRY_MIN,
     });
+  });
+
+  test('추정 검증: 직접 잰 단지의 추정을 다시 셈해 차이를 본다(목적지 옆·추정 단지는 뺀다)', async () => {
+    const { checkEstimates, STATION_ENTRY_MIN: E } = await import('./transit');
+    const targets = {
+      gangnam: { x: '127.028001', y: '37.498086' },
+      yeouido: { x: '126.924398', y: '37.521775' },
+      cityHall: { x: '126.975598', y: '37.563682' },
+    };
+    const home = { x: '127.06', y: '37.65' }; // 노원 쪽, 세 목적지 모두 멀다
+    const station = { id: 's', name: '역', x: '127.061', y: '37.651', walkM: 500 }; // 걷기 10분
+    const near = {
+      a: { home, station, at: '2026-12-18' },
+      b: { home, station, at: '2026-12-18' },
+      c: { home, station, at: '2026-12-18' },
+      // 시청역 바로 옆 단지: 시청은 걷는 시간이라 빼고, 강남·여의도만 센다
+      d: { home: targets.cityHall, station: { ...station, x: targets.cityHall.x, y: targets.cityHall.y }, at: '2026-12-18' },
+    };
+    const stations = { s: { name: '역', gangnam: 40, yeouido: 50, cityHall: null, at: '2026-12-18' } };
+    const t = (gangnam: number | null, yeouido: number | null, cityHall: number | null, est?: boolean) => ({ gangnam, yeouido, cityHall, at: '2026-12-18', est });
+    // 추정은 강남 40+10+E, 여의도 50+10+E
+    const transit = {
+      a: t(50 + E + 4, 60 + E + 2, 70), // +4, +2 (시청은 역 시간이 없어 뺀다)
+      b: t(50 + E - 1, null, null), // −1
+      c: t(1, 1, 1, true), // 추정값이라 뺀다
+      d: t(50 + E + 6, 60 + E + 6, 3), // +6, +6, 시청 3분은 뺀다
+    };
+    const r = checkEstimates(transit, near, stations, targets);
+    expect(r).toMatchObject({ complexes: 3, pairs: 5, diff: 4 }); // [−1, 2, 4, 6, 6]
+    expect(r.meanAbs).toBeCloseTo(19 / 5);
+    expect(r.within5).toBeCloseTo(3 / 5);
+    expect(checkEstimates({}, near, stations, targets)).toMatchObject({ pairs: 0, diff: null });
   });
 });
 
@@ -285,6 +317,10 @@ describe('단지에서 직접 잴 순서', () => {
     };
     expect(directOrder(jobs, transit, '2026-12-17').map((j) => j.seq)).toEqual([
       'none-busy', 'failed-old', 'none-quiet', 'est-busy', 'est-quiet',
+    ]);
+    // 검증 표본: 추정만 있는 단지 앞쪽 하나를 맨 앞에
+    expect(directOrder(jobs, transit, '2026-12-17', 1).map((j) => j.seq)).toEqual([
+      'est-busy', 'none-busy', 'failed-old', 'none-quiet', 'est-quiet',
     ]);
   });
 });

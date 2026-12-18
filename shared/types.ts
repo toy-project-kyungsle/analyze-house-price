@@ -41,7 +41,7 @@ export interface Complex extends Omit<ComplexSummary, 'areas'> {
     gangnam?: number;
     yeouido?: number;
     cityHall?: number;
-    /** 단지에서 직접 재지 않고 이 역에서 잰 시간에 걷는 시간을 더한 추정값일 때 그 역 이름 */
+    /** 단지에서 직접 재지 않고 이 역에서 잰 시간에 걷는 시간·역에 들어가는 시간을 더한 추정값일 때 그 역 이름 */
     via?: string;
   };
 }
