@@ -1,7 +1,7 @@
 // 보고서 화면 전체가 함께 쓰는 값. 보고서 페이지가 provideReport로 만들고, 각 파트가 useReport로 꺼내 쓴다.
 //
 //   draft    사용자가 적은 값. 각 파트는 v-model로 여기에 직접 쓴다(쓰면 바로 저장된다).
-//   defaults 사람이 적지 않아도 채울 수 있는 값(세대수·교통 시간·주변 시설). 빈 칸에 대신 보여 준다.
+//   defaults 사람이 적지 않아도 채울 수 있는 값(세대수·교통 시간·학업성취도·주변 시설). 빈 칸에 대신 보여 준다.
 //   filled   draft의 빈 칸을 defaults로 채운 보고서. 등급과 제출용 글은 이걸로 만든다.
 //   view     filled와 단지 데이터로 계산한 값(등급·시세·수익률). 읽기만 한다.
 //   nearby   카카오맵으로 찾은 단지 위치와 주변 시설.
@@ -15,9 +15,11 @@ import type { ReportDefaults } from '#shared/report/defaults';
 import { withDefaults } from '#shared/report/defaults';
 import { namesText } from '#shared/report/nearby';
 import { buildReport, type ReportView } from '#shared/report/report';
+import { findSchool, schoolKey } from '#shared/report/schools';
 import type { Complex, YM } from '#shared/types';
 import type { InjectionKey, Ref } from 'vue';
 import type { NearbyState } from './useNearby';
+import type { SchoolTable } from './useSchools';
 
 interface ReportContext {
   draft: Ref<ReportDraft>;
@@ -33,14 +35,24 @@ interface ReportContext {
 
 const KEY: InjectionKey<ReportContext> = Symbol('report');
 
-/** 단지 데이터와 카카오맵에서 찾은 값으로 기본값을 만든다 */
-function defaultsOf(complex: Complex, nearby: NearbyState): ReportDefaults {
+/**
+ * 단지 데이터와 카카오맵에서 찾은 값으로 기본값을 만든다.
+ * 학업성취도는 보고서의 중학교(적은 이름, 없으면 카카오가 찾은 곳)를 표에서 찾아 채운다
+ */
+function defaultsOf(complex: Complex, nearby: NearbyState, schools: SchoolTable | null, typedSchool: string): ReportDefaults {
   const found = nearby.status === 'ready' ? nearby.found : null;
+  const schoolName = typedSchool.trim() || found?.school?.name || '';
+  // 카카오가 찾은 학교와 같은 이름이면 그 자리로도 찾는다(표와 카카오의 이름이 조금 다를 때)
+  const kakaoSchool = found?.school && schoolKey(found.school.name) === schoolKey(schoolName) ? found.school : null;
+  const center = nearby.status === 'ready' ? nearby.center : null;
+  const school = schools && schoolName ? findSchool(schools.schools, schoolName, center, kakaoSchool) : null;
   return {
     households: complex.households,
     workers: complex.workers?.value,
     transit: complex.transit,
     schoolName: found?.school?.name,
+    schoolAchievement: school?.achievement ?? undefined,
+    schoolSource: school?.achievement != null ? `${schools!.source}, ${schools!.fetchedAt}` : undefined,
     departmentStores: found ? namesText(found.departmentStores) : undefined,
     marts: found ? namesText(found.marts) : undefined,
   };
@@ -48,7 +60,8 @@ function defaultsOf(complex: Complex, nearby: NearbyState): ReportDefaults {
 
 export function provideReport(complex: Complex, draft: Ref<ReportDraft>, nowYm: Ref<YM | undefined>): ReportContext {
   const nearby = useNearby(complex);
-  const defaults = computed(() => defaultsOf(complex, nearby.value));
+  const schools = useSchools();
+  const defaults = computed(() => defaultsOf(complex, nearby.value, schools.value, draft.value.location.school.name));
   const filled = computed(() => withDefaults(draft.value, defaults.value));
   const ctx: ReportContext = {
     draft,

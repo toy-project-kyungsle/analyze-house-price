@@ -122,15 +122,29 @@ const transitSource = computed(() =>
         </label>
         <label class="stack">
           <span>학업성취도</span>
-          <FormNumberField v-model="loc.school.achievement" label="학업성취도" unit="%" placeholder="예) 63.8" decimal />
+          <FormNumberField
+            v-model="loc.school.achievement"
+            label="학업성취도"
+            unit="%"
+            placeholder="예) 63.8"
+            decimal
+            :auto="defaults.schoolAchievement"
+            :auto-source="defaults.schoolSource"
+          />
         </label>
       </div>
       <p v-if="found?.school" class="found no-print muted">
         카카오맵에서 찾은 가장 가까운 중학교: {{ found.school.name }} {{ distanceLabel(found.school.distance) }}
       </p>
       <template #help>
-        <a class="link" href="https://asil.kr/asil/" target="_blank" rel="noopener">아실 ↗</a>에서 [학군]을 고르고,
-        지도에서 단지와 가장 가까운 중학교의 학업성취도를 확인하세요.
+        <template v-if="defaults.schoolSource">
+          학업성취도는 {{ defaults.schoolSource }} 기준으로 채웠어요. 정수로 반올림된 값이라 가이드가 쓰는 아실 값과 조금 다를 수 있으니
+          <a class="link" href="https://asil.kr/asil/" target="_blank" rel="noopener">아실 ↗</a>의 [학군]에서 한 번 확인해 보세요.
+        </template>
+        <template v-else>
+          <a class="link" href="https://asil.kr/asil/" target="_blank" rel="noopener">아실 ↗</a>에서 [학군]을 고르고,
+          지도에서 단지와 가장 가까운 중학교의 학업성취도를 확인하세요.
+        </template>
         <ReportLinks :links="links.school" />
       </template>
     </ReportItem>
