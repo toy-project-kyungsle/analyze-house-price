@@ -2,7 +2,7 @@
 
 단지 하나를 고르면 「아파트 수익률 보고서 가이드」의 틀(PART1 입지분석 → PART2 수익률 분석 → PART3 투자 결론)을 채워 주는 사이트.
 국토교통부 실거래가로 전고점·전저점·현재 시세와 수익률을 자동으로 넣고, 나머지 칸은 가이드 순서대로 안내하며 등급(S/A/B/C)을 매긴다.
-쓴 내용은 브라우저(localStorage)에 단지별로 저장돼 1~3주차에 이어 쓰고, 제출용 글로 복사하거나 인쇄할 수 있다.
+쓴 내용은 브라우저(localStorage)에 단지별로 저장돼 1~3주차에 이어 쓰고, 제출용 글(마크다운: 노션·게시판에 붙이면 제목과 목록이 산다)로 복사하거나 인쇄할 수 있다.
 
 Nuxt 4(SPA) + Vue 3로 만들어 GitHub Pages에 정적 파일로 올린다. 데이터는 공공데이터포털 API로 받아 정적 JSON으로 만든다.
 
@@ -68,7 +68,7 @@ shared/                 화면·Nuxt와 무관한 순수 로직 (테스트 대�
     prices.ts           실거래 시세 + 고친 값 → 시점별 시세, 시나리오 수익률
     report.ts           단지 데이터 + 입력 → 화면이 쓰는 보고서 값(buildReport)
     checks.ts           PART3 다섯 가지 질문
-    export.ts           제출용 글
+    export.ts           제출용 글(마크다운)
   month.ts · format.ts · area.ts · search.ts · types.ts
 app/
   pages/                index(검색·쓰던 보고서), report(?apt=<단지키>)

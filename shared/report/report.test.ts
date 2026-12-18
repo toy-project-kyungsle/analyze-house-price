@@ -168,14 +168,30 @@ describe('보고서 값', () => {
     d.location.workers = 146383;
     d.location.environment = { departmentStores: '롯데백화점 청량리점', marts: '롯데마트' };
     const out = reportText(buildReport(complex, d), d);
-    expect(out).toContain('제목 : 답십리동 답십리대우 아파트 수익률 분석 보고서');
-    expect(out).toContain('● 세대수 : 319세대');
-    expect(out).toContain('동대문구 종사자수 146,383명');
-    expect(out).toContain('동대문구 직장 등급 : B등급');
-    expect(out).toContain('환경 : 롯데백화점 청량리점, 롯데마트, A등급');
-    expect(out).toContain('강남역 : (작성 전)');
-    expect(out).toContain('- 5년 내 저점 매입시: 2023.03 매매 8억 5,000만, 전세 4억 8,000만');
-    expect(out).toContain('● 환금성 (팔고 싶을 때 팔 수 있는가) : (작성 전)');
+    expect(out.startsWith('# 답십리동 답십리대우 아파트 수익률 분석 보고서\n\n')).toBe(true);
+    expect(out).toContain('\n- 세대수 : 319세대\n');
+    expect(out).toContain('\n- 동대문구 종사자수 : 146,383명\n');
+    expect(out).toContain('\n- 동대문구 직장 등급 : B등급\n');
+    expect(out).toContain('\n- 환경 : 롯데백화점 청량리점, 롯데마트, A등급\n');
+    expect(out).toContain('\n- 강남역 : (작성 전)\n');
+    expect(out).toContain('\n- 5년 내 저점 매입시: 2023.03 매매 8억 5,000만, 전세 4억 8,000만\n');
+    expect(out).toContain('\n- **환금성** (팔고 싶을 때 팔 수 있는가) : (작성 전)\n');
+    expect(out).toContain('\n### 입지분석한 아파트 가치판단\n\n(작성 전)\n');
+  });
+
+  test('제출용 글은 마크다운: 제목 #, PART ##, 항목 ###이 빈 줄로 떨어져 있다', () => {
+    const d = emptyDraft();
+    d.location.opinion = '역세권 대단지.\n  학군은 아쉽다.\n';
+    d.conclusion.notes.value = '주변보다\n싸다';
+    const out = reportText(buildReport(complex, d), d);
+    const headings = out.split('\n').filter((l) => l.startsWith('#'));
+    expect(headings.filter((h) => h.startsWith('# '))).toHaveLength(1);
+    expect(headings.filter((h) => h.startsWith('## ')).map((h) => h.slice(3, 8))).toEqual(['1) 단지', 'PART1', 'PART2', 'PART3']);
+    expect(headings).toContain('### 1. 직장 (기준: 종사자수)');
+    for (const h of headings) expect(out).toContain(`\n\n${h}\n\n`.slice(h.startsWith('# ') ? 2 : 0));
+    // 서술형은 줄마다 문단, 목록 값은 한 줄
+    expect(out).toContain('### 입지분석한 아파트 가치판단\n\n역세권 대단지.\n\n학군은 아쉽다.\n\n###');
+    expect(out).toContain('- **가치/저평가** (가치판단, 비교평가) : 주변보다 싸다\n');
   });
 });
 
@@ -211,8 +227,8 @@ describe('투자 결론 글', () => {
     d.conclusion.notes.liquidity = '1,000세대 이상 대단지';
     d.conclusion.notes.risk = '입주물량 확인 필요';
     const text = reportText(buildReport(complex, d), d);
-    expect(text).toContain('● 환금성 (팔고 싶을 때 팔 수 있는가) : O, 1,000세대 이상 대단지');
-    expect(text).toContain('● 리스크 대비 (역전세 대비가 가능한가) : 입주물량 확인 필요');
+    expect(text).toContain('- **환금성** (팔고 싶을 때 팔 수 있는가) : O, 1,000세대 이상 대단지');
+    expect(text).toContain('- **리스크 대비** (역전세 대비가 가능한가) : 입주물량 확인 필요');
     expect(text).not.toContain('작성하면서 느낀점');
   });
 });
