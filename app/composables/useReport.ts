@@ -52,7 +52,8 @@ function defaultsOf(complex: Complex, nearby: NearbyState, schools: SchoolTable 
     transit: complex.transit,
     schoolName: found?.school?.name,
     schoolAchievement: school?.achievement ?? undefined,
-    schoolSource: school?.achievement != null ? `${schools!.source}, ${schools!.fetchedAt}` : undefined,
+    schoolSource: school ? `${schools!.source}, ${schools!.fetchedAt}` : undefined,
+    schoolSpecialHigh: school?.specialHigh ?? undefined,
     departmentStores: found ? namesText(found.departmentStores) : undefined,
     marts: found ? namesText(found.marts) : undefined,
   };

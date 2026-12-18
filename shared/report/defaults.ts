@@ -16,6 +16,8 @@ export interface ReportDefaults {
   schoolAchievement?: number;
   /** 학업성취도를 어디서 가져왔는지. 자동 표시에 쓴다 */
   schoolSource?: string;
+  /** 같은 학교의 특목고 진학률(%). 칸이 없어 보고서에 채우지 않고 참고로만 보여 준다 */
+  schoolSpecialHigh?: number;
   departmentStores?: string;
   marts?: string;
 }

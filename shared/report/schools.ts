@@ -6,13 +6,18 @@ export interface SchoolsFile {
   source: string;
   url: string;
   fetchedAt: string;
-  /** [학교명('동대문중'), 학업성취도(%) 또는 null(신설 학교), 위도, 경도] */
-  schools: [string, number | null, number, number][];
+  /** schools 한 줄의 열 이름. 열을 더하거나 옮겨도 이름으로 찾는다 */
+  columns: string[];
+  /** 예) ['동대문중', 64, 4.2, 37.57, 127.05]. 값이 없으면(신설 학교) null */
+  schools: (string | number | null)[][];
 }
 
 export interface MiddleSchool {
   name: string;
+  /** 학업성취도(%) */
   achievement: number | null;
+  /** 특목고 진학률(%). 가이드 등급에는 쓰지 않고 참고로 보여 준다 */
+  specialHigh: number | null;
   lat: number;
   lng: number;
 }
@@ -28,7 +33,18 @@ const SAME_NAME_M = 3000;
 const SAME_PLACE_M = 150;
 
 export function parseSchools(file: SchoolsFile): MiddleSchool[] {
-  return file.schools.map(([name, achievement, lat, lng]) => ({ name, achievement, lat, lng }));
+  const [name, achievement, specialHigh, lat, lng] = ['학교명', '학업성취도', '특목고', '위도', '경도'].map((c) =>
+    file.columns.indexOf(c),
+  ) as [number, number, number, number, number];
+  if (name < 0 || lat < 0 || lng < 0) throw new Error(`중학교 표의 열이 맞지 않아요: ${file.columns.join(', ')}`);
+  const pct = (row: SchoolsFile['schools'][number], i: number) => (i >= 0 && typeof row[i] === 'number' ? row[i] : null);
+  return file.schools.map((row) => ({
+    name: String(row[name]),
+    achievement: pct(row, achievement),
+    specialHigh: pct(row, specialHigh),
+    lat: Number(row[lat]),
+    lng: Number(row[lng]),
+  }));
 }
 
 /** 이름 비교용: '동대문중학교' → '동대문중', '○○여자중학교' → '○○여자중'. 표는 '중'으로, 카카오는 '중학교'로 끝난다 */

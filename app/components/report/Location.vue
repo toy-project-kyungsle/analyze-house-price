@@ -133,12 +133,16 @@ const transitSource = computed(() =>
           />
         </label>
       </div>
+      <p v-if="defaults.schoolSpecialHigh !== undefined" class="found muted">
+        {{ loc.school.name.trim() || defaults.schoolName }} 특목고 진학률 <strong>{{ defaults.schoolSpecialHigh }}%</strong>
+        · 참고용이라 등급에는 들어가지 않아요
+      </p>
       <p v-if="found?.school" class="found no-print muted">
         카카오맵에서 찾은 가장 가까운 중학교: {{ found.school.name }} {{ distanceLabel(found.school.distance) }}
       </p>
       <template #help>
-        <template v-if="defaults.schoolSource">
-          학업성취도는 {{ defaults.schoolSource }} 기준으로 채웠어요. 정수로 반올림된 값이라 가이드가 쓰는 아실 값과 조금 다를 수 있으니
+        <template v-if="defaults.schoolAchievement !== undefined">
+          학업성취도와 특목고 진학률은 {{ defaults.schoolSource }} 기준이에요. 학업성취도는 정수로 반올림된 값이라 가이드가 쓰는 아실 값과 조금 다를 수 있으니
           <a class="link" href="https://asil.kr/asil/" target="_blank" rel="noopener">아실 ↗</a>의 [학군]에서 한 번 확인해 보세요.
         </template>
         <template v-else>
