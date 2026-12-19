@@ -10,6 +10,9 @@
 //   4. 길찾기 예산이 남으면 단지에서 직접 잰다. 값이 아예 없는 단지(역이 먼 동네)부터, 그다음 거래 많은 단지부터.
 //      다만 매일 CHECK_PER_DAY곳은 추정값이 있는 단지를 먼저 잰다. 직접 잰 값과 추정을 견줘 3단계 식을 검증하려고
 // 출발 시각을 정할 수 없어 부르는 시각 기준이다. 그래서 낮(Actions 11시 KST)에 돌린다.
+// 시간은 카카오 응답의 첫 경로로 잰다. 카카오맵 앱이 추천순 맨 위에 보여 주는 경로라 사람이 앱에서 보는 값과 맞는다.
+// 예전에는 경로 15개 중 가장 빠른 것을 골랐는데, 환승을 서너 번 하는 조합이 뽑혀 앱보다 5~16분 빨랐다
+// (행신동 소만마을 → 강남 첫 경로 72분, 가장 빠른 경로 62분). 예전 방식으로 잰 역·단지는 route가 없어 다시 잰다.
 
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -32,6 +35,8 @@ const NEAR_TARGET_M = 1000;
 export const STATION_ENTRY_MIN = 3;
 /** 4단계에서 날마다 추정값이 있는 단지를 먼저 직접 잴 곳 수(검증 표본). 3곳씩 재니 길찾기 90건 */
 const CHECK_PER_DAY = 30;
+/** 지금 재는 방식. 이것과 다른 값(예전의 가장 빠른 경로)은 다시 잰다 */
+export const ROUTE = 'first' as const;
 /** 네트워크 오류·카카오 서버 오류(5xx)는 이만큼 시도한다 */
 const RETRIES = 4;
 const DESTINATIONS = { gangnam: '강남역 2호선', yeouido: '여의도역 5호선', cityHall: '시청역 1호선' } as const;
@@ -110,10 +115,13 @@ const RETRY_DAYS = 30;
 const hasTime = (e?: TransitEntry) => !!e && (e.gangnam ?? e.yeouido ?? e.cityHall) !== null;
 
 /**
- * 4단계에서 단지에서 직접 잴 순서. 직접 잰 단지는 빼고, 값이 아예 없는 단지를 먼저, 역 기준 추정만 있는 단지를 다음에 둔다.
- * 다만 추정만 있는 단지 앞쪽 checks곳은 맨 앞에 둔다(추정 검증 표본).
+ * 4단계에서 단지에서 직접 잴 순서. 지금 방식(ROUTE)으로 직접 잰 단지는 빼고
+ *   1. 추정만 있는 단지 앞쪽 checks곳(추정 검증 표본)
+ *   2. 예전 방식(가장 빠른 경로)으로 잰 단지: 틀린 값이 보이는 게 빈 칸보다 해로워서 먼저
+ *   3. 값이 아예 없는 단지
+ *   4. 역 기준 추정만 있는 단지
  * 같은 무리 안에서는 받은 순서(거래 많은 순)를 지킨다. 경로를 못 찾은 단지에 날마다 예산을 쓰지 않도록
- * 직접 쟀는데 모두 null이었던 곳은 RETRY_DAYS가 지나야 다시 넣는다
+ * 지금 방식으로 쟀는데 모두 null이었던 곳은 RETRY_DAYS가 지나야 다시 넣는다
  */
 export function directOrder<T extends { seq: string }>(
   jobs: T[],
@@ -122,10 +130,17 @@ export function directOrder<T extends { seq: string }>(
   checks = 0,
 ): T[] {
   const days = (day: string) => (Date.parse(today) - Date.parse(day)) / 86_400_000;
-  const done = (e?: TransitEntry) => !!e && !e.est && (hasTime(e) || days(e.at) < RETRY_DAYS);
+  const done = (e?: TransitEntry) => !!e && !e.est && e.route === ROUTE && (hasTime(e) || days(e.at) < RETRY_DAYS);
   const todo = jobs.filter((j) => !done(transit[j.seq]));
-  const estimated = todo.filter((j) => hasTime(transit[j.seq]));
-  return [...estimated.slice(0, checks), ...todo.filter((j) => !hasTime(transit[j.seq])), ...estimated.slice(checks)];
+  const sample = new Set(todo.filter((j) => transit[j.seq]?.est).slice(0, checks));
+  const rest = todo.filter((j) => !sample.has(j));
+  const stale = (j: T) => hasTime(transit[j.seq]) && !transit[j.seq]!.est;
+  return [
+    ...sample,
+    ...rest.filter(stale),
+    ...rest.filter((j) => !hasTime(transit[j.seq])),
+    ...rest.filter((j) => transit[j.seq]?.est),
+  ];
 }
 
 /** 단지에서 역까지 걷는 시간(분). 직선거리의 1.3배를 분당 67m로 걷는다고 본다 */
@@ -171,7 +186,7 @@ interface NearStation {
 /** 단지 → 좌표와 가까운 역. 좌표를 못 찾았으면 home이 null, 2km 안에 역이 없으면 station이 null */
 type NearStore = Record<string, { home: Coord | null; station: NearStation | null; at: string }>;
 /** 역 id → 업무지구까지 시간 */
-type StationStore = Record<string, { name: string } & Pick<TransitEntry, Destination | 'at'>>;
+type StationStore = Record<string, { name: string } & Pick<TransitEntry, Destination | 'at' | 'route'>>;
 
 /**
  * 추정 검증. 단지에서 직접 잰 곳마다 '역 기준으로 추정했다면 몇 분이었을지'를 다시 셈해 직접 잰 값과 견준다.
@@ -189,7 +204,8 @@ export function checkEstimates(
   for (const [seq, e] of Object.entries(transit)) {
     const v = near[seq];
     const st = v?.station;
-    if (e.est || !v?.home || !st || st.walkM > MAX_WALK_M || !stations[st.id]) continue;
+    // 같은 방식(ROUTE)으로 잰 단지와 역끼리만 견준다
+    if (e.est || e.route !== ROUTE || !v?.home || !st || st.walkM > MAX_WALK_M || stations[st.id]?.route !== ROUTE) continue;
     const est = estimateFromStation(stations[st.id]!, st.walkM);
     for (const k of Object.keys(targets) as Destination[]) {
       const [direct, guess] = [e[k], est[k]];
@@ -343,7 +359,7 @@ async function main() {
           continue;
         }
         const r = await kakao.minutes(from, targets[k]);
-        out[k] = r.fastest;
+        out[k] = r.first;
         if (log && r.first !== null && r.fastest !== null) log[k] = [r.first, r.fastest];
       }
       return out;
@@ -376,11 +392,11 @@ async function main() {
       }
     }
 
-    // 2. 역마다 업무지구까지 시간. 단지가 많이 기대는 역부터
+    // 2. 역마다 업무지구까지 시간. 단지가 많이 기대는 역부터. 예전 방식으로 잰 역도 다시 잰다(단지 추정이 모두 역에 기대서 먼저 잰다)
     const useCount = new Map<string, { st: NearStation; n: number }>();
     for (const v of Object.values(near)) {
       const st = v.station;
-      if (!st || st.walkM > MAX_WALK_M || stations[st.id]) continue;
+      if (!st || st.walkM > MAX_WALK_M || stations[st.id]?.route === ROUTE) continue;
       const u = useCount.get(st.id) ?? { st, n: 0 };
       u.n++;
       useCount.set(st.id, u);
@@ -389,7 +405,7 @@ async function main() {
     console.log(`교통 2단계: 잴 역 ${toMeasure.length}곳 · 오늘 길찾기 예산으로 약 ${Math.floor(routeBudget.left() / perTrip)}곳`);
     for (const { st } of toMeasure) {
       if (routeBudget.left() < perTrip) break;
-      stations[st.id] = { name: st.name, ...(await measure(st)), at: today };
+      stations[st.id] = { name: st.name, ...(await measure(st)), at: today, route: ROUTE };
     }
 
     // 3. 역 기준 추정. 직접 잰 단지는 건드리지 않는다
@@ -411,7 +427,7 @@ async function main() {
     for (const j of order) {
       if (routeBudget.left() < perTrip) break;
       const log: RouteLog[string] = { at: today };
-      const got = { ...(await measure(near[j.seq]!.home!, log)), at: today };
+      const got = { ...(await measure(near[j.seq]!.home!, log)), at: today, route: ROUTE };
       routeLog[j.seq] = log;
       // 경로를 못 찾았으면 있던 추정값은 그대로 둔다
       if (hasTime(got) || !hasTime(transit[j.seq])) transit[j.seq] = got;
@@ -432,7 +448,7 @@ async function main() {
       r.pairs
         ? `경로 비교: 직접 잰 ${r.pairs}건 중 첫 경로(추천)가 최단보다 느린 건 ${r.slower}건` +
             (r.slowerMedian === null ? '' : `, 느린 건은 중앙값 ${r.slowerMedian}분 느림`) +
-            ` · 전체 평균 ${r.meanGap!.toFixed(1)}분 (우리는 최단을 쓴다)`
+            ` · 전체 평균 ${r.meanGap!.toFixed(1)}분 (우리는 첫 경로를 쓴다)`
         : '경로 비교: 아직 남긴 경로가 없어요',
     );
   } finally {

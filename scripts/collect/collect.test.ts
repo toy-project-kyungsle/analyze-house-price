@@ -283,8 +283,9 @@ describe('역 기준 교통 추정', () => {
       // 시청역 바로 옆 단지: 시청은 걷는 시간이라 빼고, 강남·여의도만 센다
       d: { home: targets.cityHall, station: { ...station, x: targets.cityHall.x, y: targets.cityHall.y }, at: '2026-12-18' },
     };
-    const stations = { s: { name: '역', gangnam: 40, yeouido: 50, cityHall: null, at: '2026-12-18' } };
-    const t = (gangnam: number | null, yeouido: number | null, cityHall: number | null, est?: boolean) => ({ gangnam, yeouido, cityHall, at: '2026-12-18', est });
+    const stations = { s: { name: '역', gangnam: 40, yeouido: 50, cityHall: null, at: '2026-12-18', route: 'first' as const } };
+    const t = (gangnam: number | null, yeouido: number | null, cityHall: number | null, est?: boolean) =>
+      ({ gangnam, yeouido, cityHall, at: '2026-12-18', est, route: est ? undefined : ('first' as const) });
     // 추정은 강남 40+10+E, 여의도 50+10+E
     const transit = {
       a: t(50 + E + 4, 60 + E + 2, 70), // +4, +2 (시청은 역 시간이 없어 뺀다)
@@ -297,6 +298,9 @@ describe('역 기준 교통 추정', () => {
     expect(r.meanAbs).toBeCloseTo(19 / 5);
     expect(r.within5).toBeCloseTo(3 / 5);
     expect(checkEstimates({}, near, stations, targets)).toMatchObject({ pairs: 0, diff: null });
+    // 예전 방식(가장 빠른 경로)으로 잰 단지나 역과는 견주지 않는다
+    expect(checkEstimates({ a: { ...transit.a, route: undefined } }, near, stations, targets)).toMatchObject({ pairs: 0 });
+    expect(checkEstimates(transit, near, { s: { ...stations.s, route: undefined } }, targets)).toMatchObject({ pairs: 0 });
   });
 });
 
@@ -315,23 +319,24 @@ describe('목적지 역 바로 옆', () => {
 });
 
 describe('단지에서 직접 잴 순서', () => {
-  test('값이 없는 단지 먼저, 추정만 있는 단지 다음, 직접 잰 단지는 빼고 거래 많은 순을 지킨다', async () => {
+  test('예전 방식으로 잰 단지, 값이 없는 단지, 추정만 있는 단지 순. 지금 방식으로 잰 단지는 빼고 거래 많은 순을 지킨다', async () => {
     const { directOrder } = await import('./transit');
-    const jobs = ['est-busy', 'none-busy', 'measured', 'est-quiet', 'failed-old', 'failed-new', 'none-quiet'].map((seq) => ({ seq }));
-    const t = (v: number | null, at: string, est?: boolean) => ({ gangnam: v, yeouido: v, cityHall: v, at, est });
+    const jobs = ['old-busy', 'est-busy', 'none-busy', 'measured', 'est-quiet', 'failed-old', 'failed-new', 'none-quiet'].map((seq) => ({ seq }));
+    const t = (v: number | null, at: string, est?: boolean, route?: 'first') => ({ gangnam: v, yeouido: v, cityHall: v, at, est, route });
     const transit = {
+      'old-busy': t(59, '2026-12-14'), // 예전 방식(가장 빠른 경로)으로 잰 값: 다시 잰다
       'est-busy': t(40, '2026-12-16', true),
-      measured: t(35, '2026-12-01'),
+      measured: t(35, '2026-12-01', false, 'first'),
       'est-quiet': t(50, '2026-12-16', true),
-      'failed-old': t(null, '2026-11-01'),
-      'failed-new': t(null, '2026-12-10'),
+      'failed-old': t(null, '2026-11-01', false, 'first'),
+      'failed-new': t(null, '2026-12-10', false, 'first'),
     };
     expect(directOrder(jobs, transit, '2026-12-17').map((j) => j.seq)).toEqual([
-      'none-busy', 'failed-old', 'none-quiet', 'est-busy', 'est-quiet',
+      'old-busy', 'none-busy', 'failed-old', 'none-quiet', 'est-busy', 'est-quiet',
     ]);
-    // 검증 표본: 추정만 있는 단지 앞쪽 하나를 맨 앞에
+    // 검증 표본: 추정만 있는 단지 앞쪽 하나를 맨 앞에(예전 방식 단지는 추정이 아니라 표본이 아니다)
     expect(directOrder(jobs, transit, '2026-12-17', 1).map((j) => j.seq)).toEqual([
-      'est-busy', 'none-busy', 'failed-old', 'none-quiet', 'est-quiet',
+      'est-busy', 'old-busy', 'none-busy', 'failed-old', 'none-quiet', 'est-quiet',
     ]);
   });
 });

@@ -74,6 +74,8 @@ export interface TransitEntry {
   est?: boolean;
   /** 추정에 쓴 역 */
   via?: string;
+  /** 'first'면 카카오 응답의 첫 경로(앱이 추천순 맨 위에 보여 주는 경로)로 잰 값. 없으면 예전 방식(가장 빠른 경로)이라 다시 잰다 */
+  route?: 'first';
 }
 export type TransitStore = Record<string, TransitEntry>;
 
