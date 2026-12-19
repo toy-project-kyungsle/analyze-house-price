@@ -16,7 +16,8 @@
     "sample": "tsx scripts/data.ts --sample",
     "collect": "tsx scripts/collect/collect.ts",
     "discover": "tsx scripts/collect/discover.ts",
-    "transit": "tsx scripts/collect/transit.ts"
+    "transit": "tsx scripts/collect/transit.ts",
+    "transit:probe": "tsx scripts/collect/probe.ts"
   },
   "dependencies": {
     "chart.js": "^4.6.3",

@@ -1,0 +1,35 @@
+# 단지 몇 곳의 카카오 대중교통 길찾기 응답을 로그로 그대로 본다. 앱에서 보는 시간과 다를 때 원인을 찾으려고 손으로 돌린다.
+# 데이터는 바꾸지 않는다(data 브랜치에서 단지 주소만 읽는다). 단지 하나에 카카오 호출 7건.
+name: Transit probe
+
+on:
+  workflow_dispatch:
+    inputs:
+      apts:
+        description: '단지 번호(보고서 주소의 apt=, 예: 41281-114). 여러 개는 빈칸으로'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: 수집 데이터 가져오기
+        run: |
+          mkdir -p data
+          git fetch --depth 1 origin data
+          git archive FETCH_HEAD | tar -x -C data
+      - name: 길찾기 응답 보기
+        env:
+          KAKAO_REST_KEY: ${{ secrets.KAKAO_REST_KEY }}
+          APTS: ${{ inputs.apts }}
+        run: npm run transit:probe -- $APTS
