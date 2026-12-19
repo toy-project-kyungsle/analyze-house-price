@@ -238,10 +238,21 @@ describe('세대수', async () => {
 });
 
 describe('교통 시간', async () => {
-  const { fastestMinutes } = await import('./transit');
+  const { fastestMinutes, firstMinutes, compareRoutes } = await import('./transit');
   test('경로 중 가장 짧은 시간(초)을 분으로', () => {
     expect(fastestMinutes({ status: 'OK', routes: [{ properties: { totalTime: 2950 } }, { properties: { totalTime: 2700 } }] })).toBe(45);
     expect(fastestMinutes({ status: 'NO_RESULTS' })).toBeNull();
+  });
+  test('첫 경로(앱의 추천순 맨 위와 같은지 보려고)와 최단 경로의 차이', () => {
+    expect(firstMinutes({ status: 'OK', routes: [{ properties: { totalTime: 2950 } }, { properties: { totalTime: 2700 } }] })).toBe(49);
+    expect(firstMinutes({ status: 'NO_RESULTS' })).toBeNull();
+    const r = compareRoutes({
+      a: { at: '2026-12-19', gangnam: [49, 45], yeouido: [40, 40] },
+      b: { at: '2026-12-19', cityHall: [62, 55] },
+      c: { at: '2026-12-19' },
+    });
+    expect(r).toEqual({ pairs: 3, slower: 2, slowerMedian: 5.5, meanGap: 11 / 3 });
+    expect(compareRoutes({})).toEqual({ pairs: 0, slower: 0, slowerMedian: null, meanGap: null });
   });
 });
 

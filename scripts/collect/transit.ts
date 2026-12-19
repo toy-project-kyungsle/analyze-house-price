@@ -66,11 +66,42 @@ class KakaoBudget {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+type RouteBody = { status?: string; routes?: { properties?: { totalTime?: number } }[] };
+
 /** 길찾기 응답에서 가장 빠른 경로(분). 경로가 없으면 null */
-export function fastestMinutes(body: { status?: string; routes?: { properties?: { totalTime?: number } }[] }): number | null {
+export function fastestMinutes(body: RouteBody): number | null {
   if (body.status !== 'OK' || !body.routes?.length) return null;
   const secs = body.routes.map((r) => r.properties?.totalTime).filter((t): t is number => typeof t === 'number' && t > 0);
   return secs.length ? Math.round(Math.min(...secs) / 60) : null;
+}
+
+/** 응답의 첫 경로(분). 카카오맵 앱은 추천순 맨 위 경로를 먼저 보여 주는데, 응답 순서가 그와 같은지 보려고 남긴다 */
+export function firstMinutes(body: RouteBody): number | null {
+  const t = body.status === 'OK' ? body.routes?.[0]?.properties?.totalTime : undefined;
+  return typeof t === 'number' && t > 0 ? Math.round(t / 60) : null;
+}
+
+/** 단지 → 목적지마다 [첫 경로, 최단 경로](분). 직접 잴 때만 남긴다 */
+type RouteLog = Record<string, { at: string } & Partial<Record<Destination, [number, number]>>>;
+
+/**
+ * 첫 경로와 최단 경로가 얼마나 다른가. 앱에서 보는 시간보다 우리가 빠르다는 말이 있어서,
+ * 최단 대신 첫 경로를 쓰면 앱과 맞을지 판단하려고 매 실행 로그에 남긴다
+ */
+export function compareRoutes(log: RouteLog): { pairs: number; slower: number; slowerMedian: number | null; meanGap: number | null } {
+  const gaps = Object.values(log).flatMap((e) =>
+    Object.entries(e)
+      .filter((kv): kv is [string, [number, number]] => Array.isArray(kv[1]))
+      .map(([, [first, fastest]]) => first - fastest),
+  );
+  const slow = gaps.filter((g) => g > 0).sort((a, b) => a - b);
+  const mid = slow.length >> 1;
+  return {
+    pairs: gaps.length,
+    slower: slow.length,
+    slowerMedian: slow.length ? (slow.length % 2 ? slow[mid]! : (slow[mid - 1]! + slow[mid]!) / 2) : null,
+    meanGap: gaps.length ? gaps.reduce((s, g) => s + g, 0) / gaps.length : null,
+  };
 }
 
 /** 직접 쟀는데 경로를 하나도 못 찾은 단지는 이만큼 지나야 다시 잰다(일) */
@@ -237,14 +268,14 @@ class Kakao {
     return d ? { id: d.id, name: d.place_name, x: d.x, y: d.y, walkM: Number(d.distance) } : null;
   }
 
-  async minutes(from: Coord, to: Coord): Promise<number | null> {
+  async minutes(from: Coord, to: Coord): Promise<{ fastest: number | null; first: number | null }> {
     const body = await this.get(this.budget.route, '/v2/routing/publictraffic', {
       start_x: from.x,
       start_y: from.y,
       end_x: to.x,
       end_y: to.y,
     });
-    return body ? fastestMinutes(body) : null;
+    return body ? { fastest: fastestMinutes(body), first: firstMinutes(body) } : { fastest: null, first: null };
   }
 }
 
@@ -268,13 +299,16 @@ async function main() {
   const transit = dataDir.loadTransit();
   const nearFile = join(dataDir.root, 'transit-near.json');
   const stationFile = join(dataDir.root, 'transit-stations.json');
+  const routeFile = join(dataDir.root, 'transit-routes.json');
   const near: NearStore = existsSync(nearFile) ? JSON.parse(readFileSync(nearFile, 'utf8')) : {};
   const stations: StationStore = existsSync(stationFile) ? JSON.parse(readFileSync(stationFile, 'utf8')) : {};
+  const routeLog: RouteLog = existsSync(routeFile) ? JSON.parse(readFileSync(routeFile, 'utf8')) : {};
   const today = kstDate();
   const save = () => {
     dataDir.saveTransit(transit);
     writeFileSync(nearFile, JSON.stringify(near));
     writeFileSync(stationFile, JSON.stringify(stations));
+    writeFileSync(routeFile, JSON.stringify(routeLog));
     routeBudget.save();
     localBudget.save();
   };
@@ -299,10 +333,18 @@ async function main() {
       if (!c) throw new Error(`${name} 위치를 찾지 못했어요`);
       targets[k] = c;
     }
-    const measure = async (from: Coord) => {
+    /** log를 주면 길찾기로 잰 목적지마다 [첫 경로, 최단 경로]를 남긴다 */
+    const measure = async (from: Coord, log?: RouteLog[string]) => {
       const out = { gangnam: null, yeouido: null, cityHall: null } as Pick<TransitEntry, Destination>;
       for (const k of Object.keys(targets) as Destination[]) {
-        out[k] = nearTargetMinutes(from, targets[k]) ?? (await kakao.minutes(from, targets[k]));
+        const walk = nearTargetMinutes(from, targets[k]);
+        if (walk !== null) {
+          out[k] = walk;
+          continue;
+        }
+        const r = await kakao.minutes(from, targets[k]);
+        out[k] = r.fastest;
+        if (log && r.first !== null && r.fastest !== null) log[k] = [r.first, r.fastest];
       }
       return out;
     };
@@ -368,7 +410,9 @@ async function main() {
     let exact = 0;
     for (const j of order) {
       if (routeBudget.left() < perTrip) break;
-      const got = { ...(await measure(near[j.seq]!.home!)), at: today };
+      const log: RouteLog[string] = { at: today };
+      const got = { ...(await measure(near[j.seq]!.home!, log)), at: today };
+      routeLog[j.seq] = log;
       // 경로를 못 찾았으면 있던 추정값은 그대로 둔다
       if (hasTime(got) || !hasTime(transit[j.seq])) transit[j.seq] = got;
       exact++;
@@ -382,6 +426,14 @@ async function main() {
         : `추정 검증: 직접 잰 단지 ${c.complexes}곳(${c.pairs}건)과 견주면 직접 − 추정 중앙값 ${c.diff > 0 ? '+' : ''}${c.diff}분 ` +
             `· 평균 차이 ${c.meanAbs!.toFixed(1)}분 · ±5분 안 ${Math.round(c.within5! * 100)}% ` +
             `(역에 들어가는 시간 ${STATION_ENTRY_MIN}분 포함. 중앙값이 0에서 멀면 그만큼 고친다)`,
+    );
+    const r = compareRoutes(routeLog);
+    console.log(
+      r.pairs
+        ? `경로 비교: 직접 잰 ${r.pairs}건 중 첫 경로(추천)가 최단보다 느린 건 ${r.slower}건` +
+            (r.slowerMedian === null ? '' : `, 느린 건은 중앙값 ${r.slowerMedian}분 느림`) +
+            ` · 전체 평균 ${r.meanGap!.toFixed(1)}분 (우리는 최단을 쓴다)`
+        : '경로 비교: 아직 남긴 경로가 없어요',
     );
   } finally {
     save();
