@@ -1,4 +1,5 @@
-# 단지 몇 곳의 카카오 대중교통 길찾기 응답을 로그로 그대로 본다. 앱에서 보는 시간과 다를 때 원인을 찾으려고 손으로 돌린다.
+# 단지 몇 곳의 카카오 대중교통 길찾기 응답을 로그로 그대로 본다. 앱에서 보는 시간과 다를 때 원인을 찾으려고 쓴다.
+# 손으로 돌리거나(Run workflow), scripts/collect/probe-apts.txt를 바꿔 main에 올리면 돈다.
 # 데이터는 바꾸지 않는다(data 브랜치에서 단지 주소만 읽는다). 단지 하나에 카카오 호출 7건.
 name: Transit probe
 
@@ -6,8 +7,11 @@ on:
   workflow_dispatch:
     inputs:
       apts:
-        description: '단지 번호(보고서 주소의 apt=, 예: 41281-114). 여러 개는 빈칸으로'
-        required: true
+        description: '단지 번호(보고서 주소의 apt=, 예: 41281-114). 여러 개는 빈칸으로. 비우면 probe-apts.txt'
+        required: false
+  push:
+    branches: [main]
+    paths: [scripts/collect/probe-apts.txt]
 
 permissions:
   contents: read
@@ -32,4 +36,5 @@ jobs:
         env:
           KAKAO_REST_KEY: ${{ secrets.KAKAO_REST_KEY }}
           APTS: ${{ inputs.apts }}
-        run: npm run transit:probe -- $APTS
+        # 손으로 돌릴 때 적은 단지, 없으면 probe-apts.txt의 단지
+        run: npm run transit:probe -- ${APTS:-$(grep -v '^#' scripts/collect/probe-apts.txt)}
