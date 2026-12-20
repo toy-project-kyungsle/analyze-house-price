@@ -252,17 +252,18 @@ export function buildAppData(dataRoot: string, out: string, from = '202101'): nu
     };
     const raws = [...new Set(members.map((x) => rawOf(x.src.meta)))];
     const aliases = merged && raws.length > 1 ? raws : undefined;
+    const hh = householdsOf(members, households);
     const json = JSON.stringify({
       ...base,
       aliases,
       types,
-      households: householdsOf(members, households),
+      households: hh,
       transit: transitOf(lead.seq, seqs, transit),
       workers: workersOf(workers, region.sido, region.sigungu),
     } satisfies Complex);
     // 예전 링크(합쳐진 단지 키)도 열리도록 같은 내용을 둔다
     for (const { seq } of members) writeFileSync(join(out, 'apt', `${seq}.json`), json);
-    index.push({ ...base, areas: types.map((t) => t.area), ...(aliases ? { aliases } : {}) });
+    index.push({ ...base, ...(hh ? { households: hh } : {}), areas: types.map((t) => t.area), ...(aliases ? { aliases } : {}) });
   }
 
   index.sort((a, b) => a.name.localeCompare(b.name, 'ko'));

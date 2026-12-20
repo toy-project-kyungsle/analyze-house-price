@@ -1,4 +1,4 @@
-// 실데이터 수집 전에 쓰는 샘플 데이터. 단지명은 모두 가상이고 가격도 지어낸 값이다.
+// 실데이터 수집 전에 쓰는 샘플 데이터. 단지명은 모두 가상이고 가격·세대수도 지어낸 값이다.
 // 출력 형식은 수집기(scripts/collect/build.ts)가 만드는 것과 같다.
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -68,25 +68,25 @@ interface SampleComplex extends Omit<ComplexSummary, 'areas'> {
 }
 
 const COMPLEXES: SampleComplex[] = [
-  { key: '11230-0101', name: '새빛센트럴', sido: '서울', sigungu: '동대문구', dong: '답십리동', year: 2005,
+  { key: '11230-0101', name: '새빛센트럴', sido: '서울', sigungu: '동대문구', dong: '답십리동', year: 2005, households: 1212,
     base: 82000, areas: [[59.96, 79.1], [84.97, 112.4], [114.8, 146.2]], peak: '202110', up: 0.36, down: 0.27, now: 0.12, lambda: 3 },
-  { key: '11200-0102', name: '강변숲', sido: '서울', sigungu: '성동구', dong: '옥수동', year: 1999,
+  { key: '11200-0102', name: '강변숲', sido: '서울', sigungu: '성동구', dong: '옥수동', year: 1999, households: 864,
     base: 128000, areas: [[59.8, 81.5], [84.6, 109.9]], peak: '202112', up: 0.32, down: 0.22, now: 0.24, lambda: 2.4 },
-  { key: '41135-0103', name: '푸른솔마을1단지', sido: '경기', sigungu: '성남시 분당구', dong: '정자동', year: 1994,
+  { key: '41135-0103', name: '푸른솔마을1단지', sido: '경기', sigungu: '성남시 분당구', dong: '정자동', year: 1994, households: 1516,
     base: 98000, areas: [[58.0, 75.2], [84.9, 108.6], [131.4, 158.1]], peak: '202201', up: 0.38, down: 0.25, now: 0.18, lambda: 2.8 },
-  { key: '41590-0104', name: '도담그린빌', sido: '경기', sigungu: '화성시', dong: '청계동', year: 2015,
+  { key: '41590-0104', name: '도담그린빌', sido: '경기', sigungu: '화성시', dong: '청계동', year: 2015, households: 692,
     base: 78000, areas: [[74.9, 99.4], [84.9, 112.0]], peak: '202109', up: 0.48, down: 0.36, now: 0.06, lambda: 3.5 },
-  { key: '28185-0105', name: '한결파크뷰', sido: '인천', sigungu: '연수구', dong: '송도동', year: 2017,
+  { key: '28185-0105', name: '한결파크뷰', sido: '인천', sigungu: '연수구', dong: '송도동', year: 2017, households: 2034,
     base: 72000, areas: [[84.9, 113.7], [99.7, null]], peak: '202108', up: 0.5, down: 0.4, now: 0.02, lambda: 2.6 },
-  { key: '11440-0106', name: '미리내타워', sido: '서울', sigungu: '마포구', dong: '공덕동', year: 2010,
+  { key: '11440-0106', name: '미리내타워', sido: '서울', sigungu: '마포구', dong: '공덕동', year: 2010, households: 438,
     base: 105000, areas: [[59.9, 80.3], [84.9, 111.2]], peak: '202111', up: 0.3, down: 0.2, now: 0.21, lambda: 2.2 },
   { key: '41285-0107', name: '솔내음마을3단지', sido: '경기', sigungu: '고양시 일산동구', dong: '마두동', year: 1992,
     base: 52000, areas: [[49.9, null], [84.8, null]], peak: '202110', up: 0.28, down: 0.24, now: -0.02, lambda: 0.45, lastSale: '202604' },
-  { key: '27260-0108', name: '다온리버뷰', sido: '대구', sigungu: '수성구', dong: '범어동', year: 2009,
+  { key: '27260-0108', name: '다온리버뷰', sido: '대구', sigungu: '수성구', dong: '범어동', year: 2009, households: 1128,
     base: 88000, areas: [[84.9, 114.3], [134.9, 171.5]], peak: '202106', up: 0.22, down: 0.3, now: -0.08, lambda: 1.8 },
-  { key: '11350-0109', name: '새빛빌리지', sido: '서울', sigungu: '노원구', dong: '상계동', year: 1988,
+  { key: '11350-0109', name: '새빛빌리지', sido: '서울', sigungu: '노원구', dong: '상계동', year: 1988, households: 2830,
     base: 52000, areas: [[41.3, 56.8], [58.0, 76.9]], peak: '202110', up: 0.42, down: 0.33, now: 0.03, lambda: 4.2 },
-  { key: '26350-0110', name: '강변마을', sido: '부산', sigungu: '해운대구', dong: '우동', year: 2002,
+  { key: '26350-0110', name: '강변마을', sido: '부산', sigungu: '해운대구', dong: '우동', year: 2002, households: 312,
     base: 61000, areas: [[84.9, 110.5]], peak: '202111', up: 0.26, down: 0.24, now: -0.01, lambda: 1.5 },
 ];
 
@@ -132,10 +132,10 @@ export function writeSample(out: string): number {
 
   const index: ComplexSummary[] = [];
   COMPLEXES.forEach((c, ci) => {
-    const { key, name, sido, sigungu, dong, year } = c;
+    const { key, name, sido, sigungu, dong, year, households } = c;
     const types = c.areas.map((a, ai) => makeType(c, a, (ci + 1) * 1000 + ai));
-    index.push({ key, name, sido, sigungu, dong, year, areas: types.map((t) => t.area) });
-    const complex: Complex = { key, name, sido, sigungu, dong, year, types };
+    index.push({ key, name, sido, sigungu, dong, year, households, areas: types.map((t) => t.area) });
+    const complex: Complex = { key, name, sido, sigungu, dong, year, households, types };
     writeFileSync(join(out, 'apt', `${key}.json`), JSON.stringify(complex));
   });
   const meta: DataMeta = { updatedAt: UPDATED_AT, sample: true };

@@ -72,7 +72,8 @@ function onKey(e: KeyboardEvent) {
         <span class="name">{{ c.name }}</span>
         <span class="meta">
           {{ c.sigungu }} {{ c.dong }}<template v-if="c.jibun"> {{ c.jibun }}</template>
-          <template v-if="c.year"> · {{ c.year }}년</template> · 평형 {{ c.areas.length }}개
+          <template v-if="c.year"> · {{ c.year }}년</template>
+          <template v-if="c.households"> · {{ c.households.toLocaleString() }}세대</template> · 평형 {{ c.areas.length }}개
         </span>
       </li>
       <li v-if="!results.length" class="empty">찾는 단지가 없어요</li>

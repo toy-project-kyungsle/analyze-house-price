@@ -25,6 +25,8 @@ export interface ComplexSummary {
   /** 지번(예 '740'). 이름이 같은 단지를 구분하고 지번으로 찾을 때 쓴다 */
   jibun?: string;
   year: number | null;
+  /** 건축물대장 총괄표제부(없으면 표제부 공동주택 합)나 K-apt 세대수. 못 찾았으면 없다 */
+  households?: number;
   areas: number[];
   /** 합쳐진 원래 이름들(예 상계주공2(고층)·상계주공2(저층)). 이 이름으로도 검색된다 */
   aliases?: string[];
@@ -32,8 +34,6 @@ export interface ComplexSummary {
 
 export interface Complex extends Omit<ComplexSummary, 'areas'> {
   types: AptType[];
-  /** 건축물대장 총괄표제부 세대수. 못 찾았으면 없다 */
-  households?: number;
   /** 시군구 종사자수(교재 직장 데이터). 교재에 없는 구면 없다 */
   workers?: { value: number; source: string };
   /** 카카오 대중교통 길찾기로 잰 가장 빠른 경로(분). 아직 재지 않았으면 없다 */

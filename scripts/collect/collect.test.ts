@@ -235,6 +235,36 @@ describe('세대수', async () => {
     expect(householdsOf([m('a', '740'), m('b', '740'), m('c', '741')], store)).toBe(420);
     expect(householdsOf([m('x', '1')], store)).toBeUndefined();
   });
+  test('검색 목록에도 세대수를 넣고, 못 찾은 단지는 비워 둔다', async () => {
+    const { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { buildAppData } = await import('./build');
+    const root = mkdtempSync(join(tmpdir(), 'hh-'));
+    try {
+      const data = join(root, 'data');
+      const out = join(root, 'out');
+      mkdirSync(join(data, 'regions'), { recursive: true });
+      const region: RegionStore = {
+        code: '11230',
+        complexes: {
+          '11230-1': { name: '답십리래미안', umdNm: '답십리동', jibun: '1', year: 2014 },
+          '11230-2': { name: '청솔', umdNm: '답십리동', jibun: '2', year: 1990 },
+        },
+        months: { S: { '202401': { '11230-1': { '84.98': [100000, 1] }, '11230-2': { '59.9': [50000, 1] } } }, J: {} },
+        fetched: { S: {}, J: {} },
+      };
+      writeFileSync(join(data, 'regions', '11230.json'), JSON.stringify(region));
+      writeFileSync(join(data, 'households.json'), JSON.stringify({ '11230-1': { v: 1006, at: '2026-12-13' }, '11230-2': { v: null, at: '2026-12-13' } }));
+      buildAppData(data, out);
+      const index = JSON.parse(readFileSync(join(out, 'index.json'), 'utf8'));
+      const byKey = Object.fromEntries(index.complexes.map((c: { key: string }) => [c.key, c]));
+      expect(byKey['11230-1'].households).toBe(1006);
+      expect(byKey['11230-2']).not.toHaveProperty('households');
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('교통 시간', async () => {

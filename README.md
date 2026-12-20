@@ -108,9 +108,11 @@ public/data/            앱이 읽는 데이터 (생성물, 커밋하지 않음)
 
 ```json
 { "updatedAt": "2026-12-09", "complexes": [
-  { "key": "11230-2587", "name": "래미안위브", "sido": "서울", "sigungu": "동대문구", "dong": "답십리동", "year": 2014, "areas": [59.97, 84.98] }
+  { "key": "11230-2587", "name": "래미안위브", "sido": "서울", "sigungu": "동대문구", "dong": "답십리동", "year": 2014, "households": 2652, "areas": [59.97, 84.98] }
 ] }
 ```
+
+- `households`는 세대수(단지 파일과 같은 값). 검색 결과에 연식과 함께 보인다. 못 찾은 단지에는 이 칸이 없다.
 
 `public/data/apt/<key>.json`: 단지별 평형과 월별 거래
 
