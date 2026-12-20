@@ -33,7 +33,7 @@ const naverUrl = computed(() => `https://m.land.naver.com/search/result/${encode
               <small v-if="view.points[key]" class="muted">{{ ymLabel(view.points[key]!.ym) }} 실거래</small>
             </th>
             <template v-if="view.points[key]">
-              <td>
+              <td data-label="매매">
                 <FormAmountField
                   :model-value="prices[key]?.sale"
                   :label="`${NAMES[key]} 매매`"
@@ -41,7 +41,7 @@ const naverUrl = computed(() => `https://m.land.naver.com/search/result/${encode
                   @update:model-value="(v) => setPrice(key, 'sale', v)"
                 />
               </td>
-              <td>
+              <td data-label="전세">
                 <FormAmountField
                   :model-value="prices[key]?.jeonse"
                   :label="`${NAMES[key]} 전세`"
@@ -104,5 +104,50 @@ small {
   display: block;
   font-size: 12px;
   font-weight: 500;
+}
+
+/* 휴대폰: 표를 옆으로 밀지 않게, 시점 이름을 한 줄에 두고 그 아래 매매·전세 칸을 나란히 둔다 */
+@media (max-width: 560px) {
+  .history {
+    min-width: 0;
+  }
+
+  thead {
+    display: none;
+  }
+
+  tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 4px 10px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  tbody th,
+  tbody td {
+    padding: 0;
+    border-bottom: 0;
+  }
+
+  tbody th,
+  tbody td[colspan] {
+    grid-column: 1 / -1;
+    width: auto;
+  }
+
+  tbody th small {
+    display: inline;
+    margin-left: 6px;
+  }
+
+  td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 2px;
+    color: var(--text-3);
+    font-size: 12px;
+    font-weight: 600;
+  }
 }
 </style>

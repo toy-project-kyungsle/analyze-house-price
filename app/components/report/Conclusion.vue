@@ -113,4 +113,36 @@ const evidence = computed<Partial<Record<CheckKey, string>>>(() => {
   color: var(--auto);
   font-weight: 600;
 }
+
+/* 휴대폰: O/X는 제목 옆에 두고, 설명·근거·이유 칸은 아래로 내려 화면 폭을 다 쓴다 */
+@media (max-width: 560px) {
+  .check {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 12px;
+  }
+
+  .text {
+    display: contents;
+  }
+
+  .text > * {
+    grid-column: 1 / -1;
+  }
+
+  .text > .title {
+    grid-column: 1;
+    grid-row: 1;
+    align-self: center;
+  }
+
+  .check > .ox {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .evidence {
+    justify-self: start;
+  }
+}
 </style>

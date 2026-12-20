@@ -22,6 +22,8 @@ provideReport(props.complex, draft, nowYm);
 <style scoped>
 .document {
   display: grid;
+  /* 열 폭을 정하지 않으면 안쪽 표·입력칸의 최소 폭만큼 보고서 전체가 화면보다 넓어진다(휴대폰에서 가로 스크롤) */
+  grid-template-columns: minmax(0, 1fr);
   gap: 20px;
 }
 </style>

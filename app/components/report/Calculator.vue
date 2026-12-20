@@ -379,4 +379,38 @@ async function saveImage() {
 .card :deep(.captured) {
   font-weight: 600;
 }
+
+/* 휴대폰: 표를 옆으로 밀지 않게 글자·여백을 줄여 세 칸을 화면 안에 넣는다 */
+@media (max-width: 560px) {
+  .card {
+    padding: 14px;
+  }
+
+  .rate {
+    font-size: 26px;
+  }
+
+  .rtable {
+    min-width: 0;
+    font-size: 13px;
+  }
+
+  .rtable th,
+  .rtable td {
+    padding: 8px 3px;
+    overflow-wrap: anywhere;
+  }
+
+  .rtable th[scope='row'] {
+    width: 30%;
+  }
+
+  .rtable td small {
+    display: block;
+  }
+
+  .strong td {
+    font-size: 16px;
+  }
+}
 </style>

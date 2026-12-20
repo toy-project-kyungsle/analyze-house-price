@@ -40,6 +40,7 @@ h2 {
 
 .body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr); /* 안쪽 표가 넓어도 화면 폭을 넘지 않게 */
   gap: 28px;
 }
 
