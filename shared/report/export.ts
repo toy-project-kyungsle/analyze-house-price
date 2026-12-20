@@ -10,6 +10,7 @@ import type { ReportDraft } from './draft';
 import type { Grade } from './grades';
 import type { PricePoint } from './prices';
 import type { ReportView } from './report';
+import { DEMAND_RATE, ratioLabel, SUPPLY_YEARS } from './supply';
 
 const TODO = '(작성 전)';
 
@@ -80,6 +81,8 @@ export function reportText(view: ReportView, draft: ReportDraft): string {
       `- 환경 : ${joinFilled(...view.departmentStores, ...view.marts, grade(grades.environment))}`,
       `- 등급 기준 : ${criteriaLine(CRITERIA.environment)}`,
     ],
+    '### 5. 공급 (기준: 연 적정수요 대비 연평균 입주량)',
+    supplyLines(view),
     '### 입지분석한 아파트 가치판단',
     paragraphs(loc.opinion),
     '### 이번 주 나의 생각과 느낀점',
@@ -106,6 +109,26 @@ export function reportText(view: ReportView, draft: ReportDraft): string {
     '### 2) 나의 투자 결론(매수 여부)',
     paragraphs(draft.conclusion.decision),
   );
+}
+
+/** 가이드의 공급 계산 여섯 줄. 앞 칸이 비면 그 칸을 쓰는 줄도 '(작성 전)' */
+function supplyLines(view: ReportView): string[] {
+  const { complex, grades } = view;
+  const { years, population, moveIns, demand, total, average, ratio: r } = view.supply;
+  const n = (v: number) => manwon(v);
+  const perYear = years.map((y, i) => `${y}년 ${moveIns[i] === null ? TODO : `${n(moveIns[i]!)}세대`}`).join(' + ');
+  const span = `${years[0]}~${years[years.length - 1]}년`;
+  return [
+    `- ${complex.sigungu} 인구수 : ${num(population, '명')}`,
+    `- 연 적정수요(인구수 x ${DEMAND_RATE * 100}%) : ${
+      population === null ? TODO : `${n(population)} x ${DEMAND_RATE} = ${n(demand!)}세대`
+    }`,
+    `- 3년 입주량 합계(${span}) : ${total === null ? TODO : `${n(total)}세대`} (${perYear})`,
+    `- 연 평균 입주량 : ${average === null ? TODO : `${n(total!)}세대 ÷ ${SUPPLY_YEARS}년 = 연평균 ${n(average)}세대`}`,
+    `- 연 적정수요 대비 연평균 입주량 : ${r === null ? TODO : `${n(average!)} ÷ ${n(demand!)} = ${ratioLabel(r)}`}`,
+    `- 공급 등급 : ${grade(grades.supply) || TODO}`,
+    `- 등급 기준 : 연 적정수요 대비 ${criteriaLine(CRITERIA.supply)}`,
+  ];
 }
 
 function returnLines(view: ReportView): string[] {

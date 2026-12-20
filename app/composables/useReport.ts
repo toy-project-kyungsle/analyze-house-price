@@ -5,6 +5,7 @@
 //   filled   draft의 빈 칸을 defaults로 채운 보고서. 등급과 제출용 글은 이걸로 만든다.
 //   view     filled와 단지 데이터로 계산한 값(등급·시세·수익률). 읽기만 한다.
 //   nearby   카카오맵으로 찾은 단지 위치와 주변 시설.
+//   nowYm    데이터 기준일의 달. 공급을 어느 해부터 셀지 정할 때 쓴다.
 //
 // 파트마다 props로 넘기면 칸 하나 늘 때마다 페이지까지 이벤트를 올려야 해서, 보고서 하나를 하나의 상태로 본다.
 
@@ -27,6 +28,7 @@ interface ReportContext {
   filled: Readonly<Ref<ReportDraft>>;
   view: Readonly<Ref<ReportView>>;
   nearby: Readonly<Ref<NearbyState>>;
+  nowYm: Readonly<Ref<YM | undefined>>;
   selectArea(area: string): void;
   pickMonth(kind: 'peak' | 'trough', ym: YM): void;
   clearPicks(): void;
@@ -70,6 +72,7 @@ export function provideReport(complex: Complex, draft: Ref<ReportDraft>, nowYm: 
     filled,
     view: computed(() => buildReport(complex, filled.value, nowYm.value)),
     nearby,
+    nowYm,
     selectArea(area) {
       draft.value = withArea(draft.value, area);
     },

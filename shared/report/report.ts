@@ -6,8 +6,9 @@ import { analyze, busiestType, type Analysis } from '../market';
 import type { AptType, Complex, YM } from '../types';
 import type { ReportDraft } from './draft';
 import { splitNames } from './draft';
-import { environmentGrade, jobGrade, schoolGrade, transitGrade, type Grade } from './grades';
+import { environmentGrade, jobGrade, schoolGrade, supplyGrade, transitGrade, type Grade } from './grades';
 import { pricePoints, scenarioReturns, type PricePoints, type ScenarioReturn } from './prices';
+import { analyzeSupply, defaultSupplyStart, type SupplyView } from './supply';
 
 export interface LocationGrades {
   job: Grade | null;
@@ -15,6 +16,8 @@ export interface LocationGrades {
   school: Grade | null;
   /** 백화점·대형마트 칸이 둘 다 비어 있으면 null. 없으면 '없음'이라고 쓰면 C */
   environment: Grade | null;
+  /** 인구수와 3년 입주량이 모두 있어야 매긴다 */
+  supply: Grade | null;
 }
 
 export interface ReportView {
@@ -29,12 +32,19 @@ export interface ReportView {
   grades: LocationGrades;
   departmentStores: string[];
   marts: string[];
+  supply: SupplyView;
 }
 
 /** '답십리동 래미안위브 아파트 수익률 분석 보고서' */
 export function reportTitle(complex: Pick<Complex, 'dong' | 'name'>): string {
   return `${complex.dong} ${complex.name} 아파트 수익률 분석 보고서`;
 }
+
+/** 오늘이 속한 달('YYYYMM'). 데이터 기준일을 받지 못했을 때만 쓴다 */
+const thisYm = () => {
+  const d = new Date();
+  return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}`;
+};
 
 /** 고른 평형. 없거나 데이터에 없는 평형이면 매매가 가장 많은 평형 */
 export function selectedType(complex: Complex, area: string | null): AptType {
@@ -48,6 +58,8 @@ export function buildReport(complex: Complex, draft: ReportDraft, nowYm?: YM): R
   const { location } = draft;
   const departmentStores = splitNames(location.environment.departmentStores);
   const marts = splitNames(location.environment.marts);
+  const { population, startYear, moveIns } = location.supply;
+  const supply = analyzeSupply(population, moveIns, startYear ?? defaultSupplyStart(nowYm ?? thisYm()));
 
   return {
     title: reportTitle(complex),
@@ -65,8 +77,10 @@ export function buildReport(complex: Complex, draft: ReportDraft, nowYm?: YM): R
         location.environment.departmentStores.trim() || location.environment.marts.trim()
           ? environmentGrade({ departmentStores: departmentStores.length, marts: marts.length })
           : null,
+      supply: supplyGrade(supply.ratio),
     },
     departmentStores,
     marts,
+    supply,
   };
 }

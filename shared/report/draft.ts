@@ -37,6 +37,14 @@ export interface ReportDraft {
     school: { name: string; achievement: number | null };
     /** 쉼표로 나눈 이름 목록. 개수로 등급을 매긴다 */
     environment: { departmentStores: string; marts: string };
+    supply: {
+      /** 시군구 인구수(명) */
+      population: number | null;
+      /** 3년을 세기 시작할 해. 비어 있으면 데이터 기준일로 정한다(supply.ts defaultSupplyStart) */
+      startYear: number | null;
+      /** 해('2027') → 입주량(세대). 해로 두어서 시작 해를 바꿔도 겹치는 해의 값은 남는다 */
+      moveIns: Record<string, number | null>;
+    };
     opinion: string;
     reflection: string;
   };
@@ -67,6 +75,7 @@ export function emptyDraft(): ReportDraft {
       transit: { gangnam: null, yeouido: null, cityHall: null },
       school: { name: '', achievement: null },
       environment: { departmentStores: '', marts: '' },
+      supply: { population: null, startYear: null, moveIns: {} },
       opinion: '',
       reflection: '',
     },
@@ -93,6 +102,7 @@ const obj = (v: unknown): Obj => (typeof v === 'object' && v !== null && !Array.
 const str = (v: unknown, fallback = '') => (typeof v === 'string' ? v : fallback);
 const numOrNull = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const ox = (v: unknown): Ox => (v === 'O' || v === 'X' ? v : null);
+const isYear = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 2000 && (v as number) <= 2100;
 const ym = (v: unknown) => (isYm(typeof v === 'string' ? v : null) ? (v as string) : undefined);
 
 function restorePrice(v: unknown): PriceOverride {
@@ -116,6 +126,7 @@ export function restoreDraft(saved: unknown): ReportDraft {
   const transit = obj(location.transit);
   const school = obj(location.school);
   const environment = obj(location.environment);
+  const supply = obj(location.supply);
   const returns = obj(root.returns);
   const picks = obj(returns.picks);
   const prices = obj(returns.prices);
@@ -136,6 +147,13 @@ export function restoreDraft(saved: unknown): ReportDraft {
       },
       school: { name: str(school.name), achievement: numOrNull(school.achievement) },
       environment: { departmentStores: str(environment.departmentStores), marts: str(environment.marts) },
+      supply: {
+        population: numOrNull(supply.population),
+        startYear: isYear(supply.startYear) ? supply.startYear : null,
+        moveIns: Object.fromEntries(
+          Object.entries(obj(supply.moveIns)).flatMap(([y, v]) => (isYear(Number(y)) && numOrNull(v) !== null ? [[y, v as number]] : [])),
+        ),
+      },
       opinion: str(location.opinion),
       reflection: str(location.reflection),
     },

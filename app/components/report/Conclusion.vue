@@ -1,10 +1,11 @@
 <!--
   PART3 투자 결론(3주차). 다섯 가지 항목마다 O/X와 이유 한 줄을 적고, 마지막에 매수 여부를 적는다.
-  판단은 사용자가 하고, 앞에서 채운 값 중 판단에 쓸 만한 것(세대수, 수익률, 전세가율)을 옆에 짚어 준다.
+  판단은 사용자가 하고, 앞에서 채운 값 중 판단에 쓸 만한 것(세대수, 수익률, 전세가율, 입주물량)을 옆에 짚어 준다.
 -->
 <script setup lang="ts">
 import { pct, ratio } from '#shared/format';
 import { CHECKS, suggestLiquidity } from '#shared/report/checks';
+import { ratioLabel } from '#shared/report/supply';
 import type { CheckKey } from '#shared/report/draft';
 
 const { draft, filled, view } = useReport();
@@ -23,6 +24,12 @@ const evidence = computed<Partial<Record<CheckKey, string>>>(() => {
 
   const now = view.value.points.current;
   if (now?.jeonse) out.principal = `현재 전세가율 ${ratio(now.jeonse / now.sale)}`;
+
+  const s = view.value.supply;
+  if (s.ratio !== null) {
+    const span = `${s.years[0]}~${s.years[s.years.length - 1]}년`;
+    out.risk = `${span} 연평균 입주량이 연 적정수요의 ${ratioLabel(s.ratio)} (공급 ${view.value.grades.supply}등급)`;
+  }
   return out;
 });
 </script>

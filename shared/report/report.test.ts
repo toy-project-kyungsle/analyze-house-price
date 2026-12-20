@@ -232,3 +232,80 @@ describe('투자 결론 글', () => {
     expect(text).not.toContain('작성하면서 느낀점');
   });
 });
+
+describe('공급 (가이드 예시: 군포시)', async () => {
+  const { analyzeSupply, defaultSupplyStart, ratioLabel } = await import('./supply');
+  const { supplyGrade } = await import('./grades');
+  const gunpo = { 2027: 640, 2028: 1574, 2029: 1889 };
+
+  test('인구 248,585명 · 3년 4,103세대 → 적정수요 1,243 · 연평균 1,368 · 1.1배 · B', () => {
+    const s = analyzeSupply(248_585, gunpo, 2027);
+    expect(s).toMatchObject({ years: [2027, 2028, 2029], demand: 1243, total: 4103, average: 1368 });
+    expect(ratioLabel(s.ratio!)).toBe('1.1배');
+    expect(supplyGrade(s.ratio)).toBe('B');
+  });
+
+  test('등급 경계: 0.5배 이하 S, 1배 이내 A, 2배 이내 B, 넘으면 C', () => {
+    expect(supplyGrade(0.5)).toBe('S');
+    expect(supplyGrade(0.51)).toBe('A');
+    expect(supplyGrade(1)).toBe('A');
+    expect(supplyGrade(1.01)).toBe('B');
+    expect(supplyGrade(2)).toBe('B');
+    expect(supplyGrade(2.01)).toBe('C');
+    expect(supplyGrade(null)).toBeNull();
+  });
+
+  test('한 해라도 비거나 인구수가 없으면 합계·배율을 내지 않는다', () => {
+    expect(analyzeSupply(248_585, { 2027: 640, 2028: 1574 }, 2027)).toMatchObject({ demand: 1243, total: null, ratio: null });
+    expect(analyzeSupply(null, gunpo, 2027)).toMatchObject({ demand: null, total: 4103, ratio: null });
+  });
+
+  test('입주가 없는 해는 0으로 적으면 센다', () => {
+    expect(analyzeSupply(100_000, { 2027: 0, 2028: 0, 2029: 300 }, 2027)).toMatchObject({ total: 300, average: 100, ratio: 0.2 });
+  });
+
+  test('10월부터는 올해가 거의 지났다고 보고 다음 해부터 센다', () => {
+    expect(defaultSupplyStart('202612')).toBe(2027);
+    expect(defaultSupplyStart('202610')).toBe(2027);
+    expect(defaultSupplyStart('202609')).toBe(2026);
+    expect(defaultSupplyStart('202701')).toBe(2027);
+  });
+
+  test('배율이 소수 한 자리로 등급 경계처럼 보이면 한 자리 더 보여 준다', () => {
+    expect(ratioLabel(1.04)).toBe('1.04배');
+    expect(ratioLabel(0.96)).toBe('0.96배');
+    expect(ratioLabel(1.001)).toBe('1.0배');
+    expect(ratioLabel(2.6)).toBe('2.6배');
+  });
+
+  test('시작 해를 바꿔도 겹치는 해의 입주량은 남고, 예전 저장값(공급 없음)도 열린다', () => {
+    const saved = { version: 1, location: { supply: { population: 248585, startYear: 2026, moveIns: { 2027: 640, 2028: '많음', abc: 3 } } } };
+    expect(restoreDraft(saved).location.supply).toEqual({ population: 248585, startYear: 2026, moveIns: { 2027: 640 } });
+    expect(restoreDraft({ version: 1, location: {} }).location.supply).toEqual({ population: null, startYear: null, moveIns: {} });
+    const d = emptyDraft();
+    d.location.supply = { population: 248_585, startYear: 2026, moveIns: gunpo };
+    expect(buildReport(complex, d).supply.moveIns).toEqual([null, 640, 1574]);
+  });
+
+  test('제출용 글에 가이드의 여섯 줄을 그대로 쓴다', () => {
+    const d = emptyDraft();
+    d.location.supply = { population: 248_585, startYear: null, moveIns: gunpo };
+    const text = reportText(buildReport(complex, d, '202612'), d);
+    expect(text).toContain('### 5. 공급 (기준: 연 적정수요 대비 연평균 입주량)');
+    expect(text).toContain('인구수 : 248,585명');
+    expect(text).toContain('- 연 적정수요(인구수 x 0.5%) : 248,585 x 0.005 = 1,243세대');
+    expect(text).toContain('- 3년 입주량 합계(2027~2029년) : 4,103세대 (2027년 640세대 + 2028년 1,574세대 + 2029년 1,889세대)');
+    expect(text).toContain('- 연 평균 입주량 : 4,103세대 ÷ 3년 = 연평균 1,368세대');
+    expect(text).toContain('- 연 적정수요 대비 연평균 입주량 : 1,368 ÷ 1,243 = 1.1배');
+    expect(text).toContain('- 공급 등급 : B등급');
+    expect(text).toContain('- 등급 기준 : 연 적정수요 대비 S 0.5배 이하 / A 0.5배 초과 ~ 1배 이내 / B 1배 초과 ~ 2배 이내 / C 2배 초과');
+    expect(text.indexOf('### 5. 공급')).toBeLessThan(text.indexOf('### 입지분석한 아파트 가치판단'));
+  });
+
+  test('비어 있으면 (작성 전)으로 남긴다', () => {
+    const d = emptyDraft();
+    const text = reportText(buildReport(complex, d, '202612'), d);
+    expect(text).toContain('- 3년 입주량 합계(2027~2029년) : (작성 전) (2027년 (작성 전) + 2028년 (작성 전) + 2029년 (작성 전))');
+    expect(text).toContain('- 공급 등급 : (작성 전)');
+  });
+});

@@ -1,9 +1,10 @@
-<!-- PART1 입지분석(1주차). 구 단위로 직장·교통·학군·환경을 적으면 가이드 기준으로 등급을 매긴다. -->
+<!-- PART1 입지분석(1주차). 구 단위로 직장·교통·학군·환경·공급을 적으면 가이드 기준으로 등급을 매긴다. -->
 <script setup lang="ts">
 import { CRITERIA } from '#shared/report/criteria';
 import { DESTINATIONS, distanceLabel, transitRouteUrl, type NearbyPlace } from '#shared/report/nearby';
+import { DEMAND_RATE, defaultSupplyStart, ratioLabel, SUPPLY_YEARS } from '#shared/report/supply';
 
-const { draft, defaults, view, nearby } = useReport();
+const { draft, defaults, view, nearby, nowYm } = useReport();
 const loc = computed(() => draft.value.location);
 const complex = computed(() => view.value.complex);
 const grades = computed(() => view.value.grades);
@@ -47,6 +48,28 @@ const links = computed(() => {
     ],
   };
 });
+
+const APTGIN = 'https://aptgin.com/home/gin05/gin0501';
+const supply = computed(() => view.value.supply);
+/** 빈 값은 단위 없이 '–' */
+const n = (v: number | null, unit = '') => (v === null ? '–' : `${v.toLocaleString('ko-KR')}${unit}`);
+
+/** 기준일이 속한 해와 다음 해 중에서 고른다. 예전에 고른 해가 둘 다 아니면 그것도 둔다 */
+const thisYear = computed(() => Number((nowYm.value ?? String(new Date().getFullYear())).slice(0, 4)));
+const autoStart = computed(() => (nowYm.value ? defaultSupplyStart(nowYm.value) : thisYear.value));
+const startOptions = computed(() =>
+  [...new Set([thisYear.value, thisYear.value + 1, supply.value.years[0]!])].sort((a, b) => a - b),
+);
+const startYear = computed({
+  get: () => supply.value.years[0]!,
+  // 자동으로 정한 해를 고르면 비워 둔다(빈 보고서는 저장하지 않는다)
+  set: (y: number) => (loc.value.supply.startYear = y === autoStart.value ? null : y),
+});
+function setMoveIn(year: number, v: number | null) {
+  const moveIns = loc.value.supply.moveIns;
+  if (v === null) delete moveIns[year];
+  else moveIns[year] = v;
+}
 
 const transitSource = computed(() =>
   defaults.value.transit?.via ? `${defaults.value.transit.via} 기준 추정(걷는 시간 포함)` : TRANSIT_SOURCE,
@@ -190,6 +213,65 @@ const transitSource = computed(() =>
       </template>
     </ReportItem>
 
+    <ReportItem title="5. 공급" basis="기준: 연 적정수요 대비 연평균 입주량" :grade="grades.supply" :criteria="CRITERIA.supply">
+      <label class="row">
+        <span>{{ complex.sigungu }} 인구수</span>
+        <span class="field">
+          <FormNumberField v-model="loc.supply.population" :label="`${complex.sigungu} 인구수`" unit="명" placeholder="예) 248,585" />
+        </span>
+      </label>
+      <div class="stack">
+        <span>
+          3년 입주량
+          <select v-model="startYear" class="input year no-print" aria-label="입주량을 세는 해">
+            <option v-for="y in startOptions" :key="y" :value="y">{{ y }}~{{ y + SUPPLY_YEARS - 1 }}년</option>
+          </select>
+        </span>
+        <div class="grid3">
+          <label v-for="(y, i) in supply.years" :key="y" class="stack sub">
+            <span>{{ y }}년</span>
+            <FormNumberField
+              :model-value="supply.moveIns[i] ?? null"
+              :label="`${complex.sigungu} ${y}년 입주량`"
+              unit="세대"
+              placeholder="예) 640"
+              @update:model-value="setMoveIn(y, $event)"
+            />
+          </label>
+        </div>
+      </div>
+      <dl class="calc">
+        <div>
+          <dt>연 적정수요</dt>
+          <dd>
+            인구수 × {{ DEMAND_RATE * 100 }}% = <strong>{{ n(supply.demand, '세대') }}</strong>
+          </dd>
+        </div>
+        <div>
+          <dt>3년 입주량 합계</dt>
+          <dd><strong>{{ n(supply.total, '세대') }}</strong></dd>
+        </div>
+        <div>
+          <dt>연평균 입주량</dt>
+          <dd>
+            {{ n(supply.total) }} ÷ {{ SUPPLY_YEARS }}년 = <strong>{{ n(supply.average, '세대') }}</strong>
+          </dd>
+        </div>
+        <div>
+          <dt>연 적정수요 대비</dt>
+          <dd>
+            {{ n(supply.average) }} ÷ {{ n(supply.demand) }} = <strong>{{ supply.ratio === null ? '–' : ratioLabel(supply.ratio) }}</strong>
+          </dd>
+        </div>
+      </dl>
+      <template #help>
+        <a class="link" :href="APTGIN" target="_blank" rel="noopener">부동산지인 ↗</a>에서 {{ complex.sido }} {{ complex.sigungu }}를 골라
+        인구수와 연도별 입주물량을 옮겨 적으세요. 입주가 없는 해는 0으로 적어요.
+        올해가 거의 지났으면 다음 해부터 3년을 세요(10월부터는 자동으로 다음 해부터 잡아요).
+        <ReportLinks :links="[{ label: '부동산지인', href: APTGIN }]" />
+      </template>
+    </ReportItem>
+
     <FormNote
       v-model="loc.opinion"
       label="입지분석한 아파트 가치판단"
@@ -225,6 +307,43 @@ const transitSource = computed(() =>
   align-items: baseline;
   justify-content: space-between;
   gap: 8px;
+}
+
+.year {
+  width: auto;
+  height: 32px;
+  padding: 0 8px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.sub {
+  font-weight: 500;
+}
+
+.calc {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  font-size: 13px;
+}
+
+.calc > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.calc dt {
+  color: var(--text-2);
+}
+
+.calc dd {
+  margin: 0;
 }
 
 .found {

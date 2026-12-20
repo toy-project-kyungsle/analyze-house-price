@@ -53,5 +53,18 @@ export function environmentGrade({ departmentStores, marts }: { departmentStores
   return 'C';
 }
 
+/**
+ * 공급: 연 적정수요 대비 연평균 입주량(배).
+ *   S 0.5배 이하 · A 0.5배 초과~1배 이내 · B 1배 초과~2배 이내 · C 2배 초과
+ * 입주가 적을수록 좋다(역전세 걱정이 적다).
+ */
+export function supplyGrade(ratio: number | null): Grade | null {
+  if (ratio === null) return null;
+  if (ratio <= 0.5) return 'S';
+  if (ratio <= 1) return 'A';
+  if (ratio <= 2) return 'B';
+  return 'C';
+}
+
 /** 환금성 기준 세대수. 이보다 적으면 팔고 싶을 때 팔기 어렵다고 본다 */
 export const LIQUID_HOUSEHOLDS = 300;
