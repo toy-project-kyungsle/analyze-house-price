@@ -392,12 +392,12 @@ async function saveImage() {
 
   .rtable {
     min-width: 0;
-    font-size: 13px;
+    font-size: 14px;
   }
 
   .rtable th,
   .rtable td {
-    padding: 8px 3px;
+    padding: 8px 4px;
     overflow-wrap: anywhere;
   }
 

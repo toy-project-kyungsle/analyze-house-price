@@ -244,6 +244,14 @@ select {
   color: var(--text-3);
 }
 
+/* 아이폰은 휴대폰 화면을 0.8배로 줄여 보여 주는데(plugins/phone-zoom.client.ts), 입력칸 글자가 16px보다 작게 보이면
+   누를 때마다 확대된다. 0.8배로 줄여도 16px이 되게 20px로 둔다 */
+html.ios-zoom input,
+html.ios-zoom textarea,
+html.ios-zoom select {
+  font-size: 20px !important;
+}
+
 /* ── 인쇄: A4에 촘촘하게. 입력 칸 테두리를 없애 글처럼 보이게 ── */
 @page {
   size: A4;
