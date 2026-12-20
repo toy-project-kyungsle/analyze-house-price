@@ -1,7 +1,7 @@
 // 보고서 화면 전체가 함께 쓰는 값. 보고서 페이지가 provideReport로 만들고, 각 파트가 useReport로 꺼내 쓴다.
 //
 //   draft    사용자가 적은 값. 각 파트는 v-model로 여기에 직접 쓴다(쓰면 바로 저장된다).
-//   defaults 사람이 적지 않아도 채울 수 있는 값(세대수·교통 시간·학업성취도·주변 시설). 빈 칸에 대신 보여 준다.
+//   defaults 사람이 적지 않아도 채울 수 있는 값(세대수·교통 시간·학업성취도·주변 시설·인구수·입주물량). 빈 칸에 대신 보여 준다.
 //   filled   draft의 빈 칸을 defaults로 채운 보고서. 등급과 제출용 글은 이걸로 만든다.
 //   view     filled와 단지 데이터로 계산한 값(등급·시세·수익률). 읽기만 한다.
 //   nearby   카카오맵으로 찾은 단지 위치와 주변 시설.
@@ -41,6 +41,9 @@ const KEY: InjectionKey<ReportContext> = Symbol('report');
  * 단지 데이터와 카카오맵에서 찾은 값으로 기본값을 만든다.
  * 학업성취도는 보고서의 중학교(적은 이름, 없으면 카카오가 찾은 곳)를 표에서 찾아 채운다
  */
+/** '202611' → '2026.11' */
+const ymDot = (ym: string) => `${ym.slice(0, 4)}.${ym.slice(4, 6)}`;
+
 function defaultsOf(complex: Complex, nearby: NearbyState, schools: SchoolTable | null, typedSchool: string): ReportDefaults {
   const found = nearby.status === 'ready' ? nearby.found : null;
   const schoolName = typedSchool.trim() || found?.school?.name || '';
@@ -58,6 +61,11 @@ function defaultsOf(complex: Complex, nearby: NearbyState, schools: SchoolTable 
     schoolSpecialHigh: school?.specialHigh ?? undefined,
     departmentStores: found ? namesText(found.departmentStores) : undefined,
     marts: found ? namesText(found.marts) : undefined,
+    population: complex.supplyStats?.population,
+    moveIns: complex.supplyStats?.moveIns,
+    supplySource: complex.supplyStats
+      ? `부동산지인 (인구 ${ymDot(complex.supplyStats.populationYm)} 행정안전부 기준, ${complex.supplyStats.at} 받음)`
+      : undefined,
   };
 }
 

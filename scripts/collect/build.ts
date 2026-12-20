@@ -9,7 +9,7 @@ import type { AptType, Complex, ComplexSummary, DataIndex, DataMeta, Series } fr
 import { kstDate } from './client';
 import { regionOf } from './regions';
 import { cleanName, hasFloorTag } from './names';
-import { DataDir, type ComplexMeta, type HouseholdsStore, type TransitStore } from './store';
+import { DataDir, type AptginStore, type ComplexMeta, type HouseholdsStore, type TransitStore } from './store';
 
 const countOf = (s: Series) => Object.values(s).reduce((acc, v) => acc + v[1], 0);
 
@@ -182,6 +182,11 @@ function transitOf(lead: string, seqs: string[], store: TransitStore): Complex['
   return out;
 }
 
+function supplyStatsOf(store: AptginStore, code: string): Complex['supplyStats'] {
+  const e = store[code];
+  return e && { code, population: e.population, populationYm: e.populationYm, moveIns: e.moveIns, at: e.at };
+}
+
 function workersOf(w: WorkersFile | null, sido: string, sigungu: string): Complex['workers'] {
   const value = w ? lookupWorkers(w.bySido, sido, sigungu) : undefined;
   return value === undefined ? undefined : { value, source: w!.source };
@@ -192,6 +197,7 @@ export function buildAppData(dataRoot: string, out: string, from = '202101'): nu
   const supply = dir.loadSupply();
   const households = dir.loadHouseholds();
   const transit = dir.loadTransit();
+  const aptgin = dir.loadAptgin();
   const workers = loadWorkers();
   rmSync(out, { recursive: true, force: true });
   mkdirSync(join(out, 'apt'), { recursive: true });
@@ -260,6 +266,7 @@ export function buildAppData(dataRoot: string, out: string, from = '202101'): nu
       households: hh,
       transit: transitOf(lead.seq, seqs, transit),
       workers: workersOf(workers, region.sido, region.sigungu),
+      supplyStats: supplyStatsOf(aptgin, lead.src.code),
     } satisfies Complex);
     // 예전 링크(합쳐진 단지 키)도 열리도록 같은 내용을 둔다
     for (const { seq } of members) writeFileSync(join(out, 'apt', `${seq}.json`), json);

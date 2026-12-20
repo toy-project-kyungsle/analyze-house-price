@@ -5,6 +5,7 @@
 //   data/supply.json              단지·전용면적별 공급면적(건축물대장)
 //   data/households.json          단지별 세대수(건축물대장 총괄표제부)
 //   data/transit.json             단지별 업무지구까지 대중교통 시간(카카오)
+//   data/aptgin.json              시군구별 인구수·연도별 입주물량(부동산지인, 30일마다)
 //   data/usage.json               오늘 API별 호출 수
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -79,6 +80,19 @@ export interface TransitEntry {
 }
 export type TransitStore = Record<string, TransitEntry>;
 
+/** 시군구 하나의 공급 자료(부동산지인) */
+export interface AptginEntry {
+  /** 받은 날 'YYYY-MM-DD' */
+  at: string;
+  /** 인구수가 몇 월 치 행정안전부 자료인지 'YYYYMM' */
+  populationYm: string;
+  population: number;
+  /** 해('2027') → 입주량(세대). 분양 + 임대 */
+  moveIns: Record<string, number>;
+}
+/** 시군구 코드(5자리) → 공급 자료 */
+export type AptginStore = Record<string, AptginEntry>;
+
 export class DataDir {
   constructor(readonly root: string) {
     mkdirSync(join(root, 'regions'), { recursive: true });
@@ -124,6 +138,14 @@ export class DataDir {
 
   saveHouseholds(s: HouseholdsStore) {
     writeFileSync(join(this.root, 'households.json'), JSON.stringify(s));
+  }
+
+  loadAptgin(): AptginStore {
+    return this.loadJson<AptginStore>('aptgin.json');
+  }
+
+  saveAptgin(s: AptginStore) {
+    writeFileSync(join(this.root, 'aptgin.json'), JSON.stringify(s));
   }
 
   loadTransit(): TransitStore {

@@ -235,7 +235,7 @@ describe('세대수', async () => {
     expect(householdsOf([m('a', '740'), m('b', '740'), m('c', '741')], store)).toBe(420);
     expect(householdsOf([m('x', '1')], store)).toBeUndefined();
   });
-  test('검색 목록에도 세대수를 넣고, 못 찾은 단지는 비워 둔다', async () => {
+  test('검색 목록에도 세대수를 넣고, 못 찾은 단지는 비워 둔다. 공급 자료는 단지 파일에 넣는다', async () => {
     const { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } = await import('node:fs');
     const { tmpdir } = await import('node:os');
     const { join } = await import('node:path');
@@ -256,11 +256,17 @@ describe('세대수', async () => {
       };
       writeFileSync(join(data, 'regions', '11230.json'), JSON.stringify(region));
       writeFileSync(join(data, 'households.json'), JSON.stringify({ '11230-1': { v: 1006, at: '2026-12-13' }, '11230-2': { v: null, at: '2026-12-13' } }));
+      const moveIns = { 2027: 0, 2028: 351, 2029: 0 };
+      writeFileSync(join(data, 'aptgin.json'), JSON.stringify({ 11230: { at: '2026-12-20', populationYm: '202611', population: 353191, moveIns } }));
       buildAppData(data, out);
       const index = JSON.parse(readFileSync(join(out, 'index.json'), 'utf8'));
       const byKey = Object.fromEntries(index.complexes.map((c: { key: string }) => [c.key, c]));
       expect(byKey['11230-1'].households).toBe(1006);
       expect(byKey['11230-2']).not.toHaveProperty('households');
+      // 공급 자료는 단지 파일에만(검색 목록은 가볍게 둔다)
+      expect(byKey['11230-1']).not.toHaveProperty('supplyStats');
+      const apt = JSON.parse(readFileSync(join(out, 'apt', '11230-1.json'), 'utf8'));
+      expect(apt.supplyStats).toEqual({ code: '11230', population: 353191, populationYm: '202611', moveIns, at: '2026-12-20' });
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -385,5 +391,62 @@ describe('K-apt 단지 짝짓기', () => {
     expect(matchKapt('상계주공10', list)?.kaptCode).toBe('A10');
     expect(matchKapt('답십리대우', list)?.kaptCode).toBe('B');
     expect(matchKapt('상계주공2', list)).toBeNull();
+  });
+});
+
+describe('공급 (부동산지인)', async () => {
+  const { parseMoveIns, parsePopulation, populationMonth, supplyParams, populationParams } = await import('./aptgin');
+  // 2026-12-20에 받은 군포시 응답을 줄인 것
+  const supply = [
+    [
+      { villa_ent_cnt: 2, yyyy: 2025, ot_ent_cnt: 0, lawd_ent_cnt: 243, demand_cnt: 1359, apt_ent_cnt: 243, rent_ent_cnt: 0 },
+      { villa_ent_cnt: 0, yyyy: 2026, ot_ent_cnt: 152, lawd_ent_cnt: 0, demand_cnt: 1357, apt_ent_cnt: 0, rent_ent_cnt: 0 },
+      { villa_ent_cnt: 0, yyyy: 2027, ot_ent_cnt: 0, lawd_ent_cnt: 640, demand_cnt: 1357, apt_ent_cnt: 640, rent_ent_cnt: 0 },
+      { villa_ent_cnt: 0, yyyy: 2028, ot_ent_cnt: 0, lawd_ent_cnt: 1574, demand_cnt: 1358, apt_ent_cnt: 1574, rent_ent_cnt: 0 },
+      { villa_ent_cnt: 0, yyyy: 2029, ot_ent_cnt: 0, lawd_ent_cnt: 1889, demand_cnt: 1357, apt_ent_cnt: 1511, rent_ent_cnt: 378 },
+      { villa_ent_cnt: 0, yyyy: 2030, ot_ent_cnt: 0, lawd_ent_cnt: 0, demand_cnt: 0, apt_ent_cnt: 0, rent_ent_cnt: 0 },
+    ],
+    [{ SI: '경기 군포시 당동', y1: 0 }],
+  ];
+  const population = {
+    bList: [
+      { POPUL_YYYY: '2025', POPUL: 251367, HOUSE_NUM: 111657 },
+      { POPUL_YYYY: '2026', POPUL: 248585, HOUSE_NUM: 111835 },
+      { POPUL_YYYY: '2024', POPUL: 255931, HOUSE_NUM: 112293 },
+    ],
+    eList: [],
+  };
+
+  test('입주물량은 분양과 임대를 합한 값(lawd_ent_cnt)을 해마다 남긴다', () => {
+    expect(parseMoveIns(supply, 2026)).toEqual({ 2026: 0, 2027: 640, 2028: 1574, 2029: 1889, 2030: 0 });
+  });
+  test('인구수는 연도별 인구 중 최신 해', () => {
+    expect(parsePopulation(population)).toEqual({ year: 2026, value: 248585 });
+  });
+  test('인구 자료 기준 달은 getAllUpdateDt의 02번(행정안전부)', () => {
+    const body = [
+      { code: '01', output: '국토교통부', gen_dt: '2026-12-01' },
+      { code: '02', output: '행정안전부', gen_dt: '2026-11-01', code_name: '인구/세대수 정보' },
+    ];
+    expect(populationMonth(body)).toBe('202611');
+    expect(populationMonth([{ code: '01', gen_dt: '2026-12-01' }])).toBeNull();
+  });
+  test('화면이 바뀌어 모양이 다르면 null(예전 값을 그대로 두게)', () => {
+    expect(parseMoveIns({ error: 'x' }, 2026)).toBeNull();
+    expect(parseMoveIns([[{ yyyy: 2027, total: 5 }]], 2026)).toBeNull();
+    expect(parseMoveIns([[]], 2026)).toBeNull();
+    expect(parsePopulation({ list: [] })).toBeNull();
+    expect(parsePopulation({ bList: [{ POPUL_YYYY: '2026', POPUL: 0 }] })).toBeNull();
+  });
+  test('요청 값은 화면이 보내는 것과 같다(군포시, 2026-12-20, 인구 2026.11)', () => {
+    expect(supplyParams('41410', '202611', '2026-12-20')).toEqual({
+      loc: '4141000000', lv: '2', aptType: '1', year: '2026', genDt02YM: '202611', frDate: '202612', toDate: '202712',
+      baseDt: '2026', baseBf01Dt: '2025', baseAf01Dt: '2027', baseAf02Dt: '2028', baseAf03Dt: '2029', baseAf04Dt: '2030', dosigu_yn: 'N',
+    });
+    expect(populationParams('41410', '202611')).toEqual({
+      lv: '2', genDt02YM: '202611', genDt02YMS: '202601', genDt02M: '11', genDt02Bf00Y: '2026', genDt02Bf01Y: '2025',
+      genDt02Bf02Y: '2024', genDt02Bf02YM: '202411', dosigu_yn: 'N', loc: '4141000000',
+    });
+    expect(populationParams('41410', '202701').genDt02Bf02YM).toBe('202501');
   });
 });

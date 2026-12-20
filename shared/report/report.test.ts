@@ -309,3 +309,17 @@ describe('공급 (가이드 예시: 군포시)', async () => {
     expect(text).toContain('- 공급 등급 : (작성 전)');
   });
 });
+
+describe('공급 자동 값', () => {
+  test('사람이 적은 해만 그 값을 쓰고, 나머지 해와 인구수는 부동산지인 값으로 채운다', async () => {
+    const { withDefaults } = await import('./defaults');
+    const d = emptyDraft();
+    d.location.supply.moveIns = { 2028: 1600 };
+    const filled = withDefaults(d, { population: 248_585, moveIns: { 2027: 640, 2028: 1574, 2029: 1889 } });
+    expect(filled.location.supply.population).toBe(248_585);
+    expect(filled.location.supply.moveIns).toEqual({ 2027: 640, 2028: 1600, 2029: 1889 });
+    const s = buildReport(complex, filled, '202612').supply;
+    expect(s).toMatchObject({ demand: 1243, total: 4129, average: 1376 });
+    expect(d.location.supply.population).toBeNull(); // draft는 그대로
+  });
+});

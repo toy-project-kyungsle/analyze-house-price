@@ -36,6 +36,18 @@ export interface Complex extends Omit<ComplexSummary, 'areas'> {
   types: AptType[];
   /** 시군구 종사자수(교재 직장 데이터). 교재에 없는 구면 없다 */
   workers?: { value: number; source: string };
+  /** 부동산지인에서 받은 시군구 인구수와 연도별 입주물량(PART1 공급). 받지 못한 지역이면 없다 */
+  supplyStats?: {
+    /** 시군구 코드 5자리. 부동산지인 화면 링크에 쓴다 */
+    code: string;
+    population: number;
+    /** 인구수가 몇 월 치 행정안전부 자료인지 'YYYYMM' */
+    populationYm: string;
+    /** 해('2027') → 입주량(세대). 분양 + 임대 */
+    moveIns: Record<string, number>;
+    /** 받은 날 'YYYY-MM-DD' */
+    at: string;
+  };
   /** 카카오 대중교통 길찾기로 잰 가장 빠른 경로(분). 아직 재지 않았으면 없다 */
   transit?: {
     gangnam?: number;

@@ -1,4 +1,4 @@
-// 사람이 적지 않아도 채울 수 있는 칸의 기본값. 데이터(세대수·교통 시간·학업성취도)와 카카오맵(주변 시설)에서 온다.
+// 사람이 적지 않아도 채울 수 있는 칸의 기본값. 데이터(세대수·교통 시간·학업성취도·인구수·입주물량)와 카카오맵(주변 시설)에서 온다.
 //
 // draft에는 사람이 적은 값만 두고, 화면과 등급은 withDefaults로 '빈 칸은 기본값'을 채운 보고서를 쓴다.
 // 그래서 칸을 비우면 언제든 기본값으로 돌아가고, 열어 보기만 한 보고서는 저장되지 않는다.
@@ -20,6 +20,11 @@ export interface ReportDefaults {
   schoolSpecialHigh?: number;
   departmentStores?: string;
   marts?: string;
+  /** 공급: 시군구 인구수와 해('2027')마다 입주량(부동산지인) */
+  population?: number;
+  moveIns?: Record<string, number>;
+  /** 공급 자동 값의 출처. 자동 표시에 쓴다 */
+  supplySource?: string;
 }
 
 const orText = (typed: string, auto?: string) => (typed.trim() ? typed : (auto ?? typed));
@@ -43,6 +48,12 @@ export function withDefaults(draft: ReportDraft, d: ReportDefaults): ReportDraft
       environment: {
         departmentStores: orText(loc.environment.departmentStores, d.departmentStores),
         marts: orText(loc.environment.marts, d.marts),
+      },
+      supply: {
+        ...loc.supply,
+        population: loc.supply.population ?? d.population ?? null,
+        // 사람이 적은 해만 draft에 있다(비우면 지운다). 나머지 해는 자동 값
+        moveIns: { ...d.moveIns, ...loc.supply.moveIns },
       },
     },
   };

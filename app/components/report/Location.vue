@@ -49,7 +49,14 @@ const links = computed(() => {
   };
 });
 
-const APTGIN = 'https://aptgin.com/home/gin05/gin0501';
+/** 부동산지인 화면. 지역 코드를 알면 그 지역으로 바로 연다 */
+const aptgin = computed(() => {
+  const loc = complex.value.supplyStats ? `/loc/${complex.value.supplyStats.code}00000` : '';
+  return {
+    supply: `https://aptgin.com/home/gin05/gin0501${loc}`,
+    population: `https://aptgin.com/home/gin04/gin0405${loc}`,
+  };
+});
 const supply = computed(() => view.value.supply);
 /** 빈 값은 단위 없이 '–' */
 const n = (v: number | null, unit = '') => (v === null ? '–' : `${v.toLocaleString('ko-KR')}${unit}`);
@@ -217,7 +224,14 @@ const transitSource = computed(() =>
       <label class="row">
         <span>{{ complex.sigungu }} 인구수</span>
         <span class="field">
-          <FormNumberField v-model="loc.supply.population" :label="`${complex.sigungu} 인구수`" unit="명" placeholder="예) 248,585" />
+          <FormNumberField
+            v-model="loc.supply.population"
+            :label="`${complex.sigungu} 인구수`"
+            unit="명"
+            placeholder="예) 248,585"
+            :auto="defaults.population"
+            :auto-source="defaults.supplySource"
+          />
         </span>
       </label>
       <div class="stack">
@@ -231,10 +245,12 @@ const transitSource = computed(() =>
           <label v-for="(y, i) in supply.years" :key="y" class="stack sub">
             <span>{{ y }}년</span>
             <FormNumberField
-              :model-value="supply.moveIns[i] ?? null"
+              :model-value="loc.supply.moveIns[y] ?? null"
               :label="`${complex.sigungu} ${y}년 입주량`"
               unit="세대"
               placeholder="예) 640"
+              :auto="defaults.moveIns?.[y]"
+              :auto-source="defaults.supplySource"
               @update:model-value="setMoveIn(y, $event)"
             />
           </label>
@@ -265,10 +281,16 @@ const transitSource = computed(() =>
         </div>
       </dl>
       <template #help>
-        <a class="link" :href="APTGIN" target="_blank" rel="noopener">부동산지인 ↗</a>에서 {{ complex.sido }} {{ complex.sigungu }}를 골라
-        인구수와 연도별 입주물량을 옮겨 적으세요. 입주가 없는 해는 0으로 적어요.
+        <template v-if="complex.supplyStats">
+          부동산지인의 {{ complex.sigungu }} 인구수(인구/세대수)와 연도별 입주물량(수요/입주, 분양과 임대 합)을
+          {{ complex.supplyStats.at }}에 받아 채웠어요. 한 달마다 새로 받아요. 부동산지인 화면과 한 번 견줘 보고, 다르면 고쳐 쓰세요.
+        </template>
+        <template v-else>
+          <a class="link" :href="aptgin.supply" target="_blank" rel="noopener">부동산지인 ↗</a>에서 {{ complex.sido }} {{ complex.sigungu }}를 골라
+          인구수와 연도별 입주물량을 옮겨 적으세요. 입주가 없는 해는 0으로 적어요.
+        </template>
         올해가 거의 지났으면 다음 해부터 3년을 세요(10월부터는 자동으로 다음 해부터 잡아요).
-        <ReportLinks :links="[{ label: '부동산지인', href: APTGIN }]" />
+        <ReportLinks :links="[{ label: '부동산지인 수요/입주', href: aptgin.supply }, { label: '부동산지인 인구/세대수', href: aptgin.population }]" />
       </template>
     </ReportItem>
 
